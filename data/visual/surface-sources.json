@@ -1,0 +1,398 @@
+{
+  "sources": [
+    {
+      "id": "surface-sun",
+      "title": "Solar System Scope / INOVE — sun",
+      "url": "https://www.solarsystemscope.com/textures/download/2k_sun.jpg",
+      "revision": "Published 2K download",
+      "license": "CC BY 4.0 https://creativecommons.org/licenses/by/4.0/",
+      "sha256": "ff0f076ba65e03b5ab518451bc96699325be38e3ccbdd5869ee1c00f3a0c8816",
+      "notes": "Solar System Scope / INOVE (NASA imagery and elevation sources), https://www.solarsystemscope.com/textures/. Display composite with adjusted colors and possible gap fills. The publisher does not provide a cartographic accuracy. Representative photosphere or cloud appearance; no fixed cloud/solar feature phase is claimed."
+    },
+    {
+      "id": "surface-mercury",
+      "title": "Solar System Scope / INOVE — mercury",
+      "url": "https://www.solarsystemscope.com/textures/download/2k_mercury.jpg",
+      "revision": "Published 2K download",
+      "license": "CC BY 4.0 https://creativecommons.org/licenses/by/4.0/",
+      "sha256": "5a5c80607f643496bac9a631e71957def35ed788895f18b678ac849c2b38e48a",
+      "notes": "Solar System Scope / INOVE (NASA imagery and elevation sources), https://www.solarsystemscope.com/textures/. Display composite with adjusted colors and possible gap fills. The publisher does not provide a cartographic accuracy. Prime meridian and longitude handedness are not documented for the delivered raster."
+    },
+    {
+      "id": "surface-venus",
+      "title": "Solar System Scope / INOVE — venus_atmosphere",
+      "url": "https://www.solarsystemscope.com/textures/download/2k_venus_atmosphere.jpg",
+      "revision": "Published 2K download",
+      "license": "CC BY 4.0 https://creativecommons.org/licenses/by/4.0/",
+      "sha256": "225012ad4911730605c4e189ca2a3bf674fce50cc48aab4102b936b47d6991ac",
+      "notes": "Solar System Scope / INOVE (NASA imagery and elevation sources), https://www.solarsystemscope.com/textures/. Display composite with adjusted colors and possible gap fills. The publisher does not provide a cartographic accuracy. Representative photosphere or cloud appearance; no fixed cloud/solar feature phase is claimed."
+    },
+    {
+      "id": "surface-earth",
+      "title": "NASA Earth Observatory — Blue Marble: Next Generation, July 2004 Base Map",
+      "url": "https://assets.science.nasa.gov/content/dam/science/esd/eo/images/bmng/bmng-base/july/world.200407.3x5400x2700_geo.tif",
+      "revision": "July 2004 global unshaded 5400×2700 GeoTIFF",
+      "license": "NASA Earth Observatory reuse with credit, https://science.nasa.gov/earth/faq/",
+      "sha256": "a6d0df740db7eea2d8e274ecffcc1181df60c5329a7c16e637db6046b77b94c2",
+      "notes": "Credit NASA Earth Observatory, Blue Marble: Next Generation, produced by Reto Stöckli. Plate Carrée WGS 84 (EPSG:4326), PixelIsArea, east-right geodetic longitude and north-up geodetic latitude. Resize to 2048×1024 and encode JPEG with ImageMagick 7.1.2-34, -strip -resize 2048x1024! -sampling-factor 4:4:4 -quality 92. Independent Natural Earth 1:10m coastline verification covers selected visible coastline patches in both hemispheres and on both sides of the antimeridian. Global absolute raster accuracy is unspecified. Deep oceans use a display color and the imagery is a historical monthly composite."
+    },
+    {
+      "id": "surface-moon",
+      "title": "Solar System Scope / INOVE — moon",
+      "url": "https://www.solarsystemscope.com/textures/download/2k_moon.jpg",
+      "revision": "Published 2K download",
+      "license": "CC BY 4.0 https://creativecommons.org/licenses/by/4.0/",
+      "sha256": "2764ba6535ea0481a062846ee033cc7a909dae05b31a8fd13f3e98f3a7fd92bd",
+      "notes": "Solar System Scope / INOVE (NASA imagery and elevation sources), https://www.solarsystemscope.com/textures/. Display composite with adjusted colors and possible gap fills. The publisher does not provide a cartographic accuracy. Nominal east-right, 0° at map center inferred from near-side maria including Mare Crisium east of the prime meridian; quantitative registration unverified."
+    },
+    {
+      "id": "surface-mars",
+      "title": "Solar System Scope / INOVE — mars",
+      "url": "https://www.solarsystemscope.com/textures/download/2k_mars.jpg",
+      "revision": "Published 2K download",
+      "license": "CC BY 4.0 https://creativecommons.org/licenses/by/4.0/",
+      "sha256": "2d187f3e77a98eaa8cea5f4cc722f633c122ef170b9e94ace6b5fb6cbc3f8e01",
+      "notes": "Solar System Scope / INOVE (NASA imagery and elevation sources), https://www.solarsystemscope.com/textures/. Display composite with adjusted colors and possible gap fills. The publisher does not provide a cartographic accuracy. Nominal east-right, 0° at map center inferred from Olympus Mons and Tharsis west of the prime meridian; quantitative registration unverified."
+    },
+    {
+      "id": "surface-saturn",
+      "title": "Solar System Scope / INOVE — saturn",
+      "url": "https://www.solarsystemscope.com/textures/download/2k_saturn.jpg",
+      "revision": "Published 2K download",
+      "license": "CC BY 4.0 https://creativecommons.org/licenses/by/4.0/",
+      "sha256": "54a900ca9bf7ab62e70f862852759abdf342e6d6436a95a2fe9ebdb6bcd3bbac",
+      "notes": "Solar System Scope / INOVE (NASA imagery and elevation sources), https://www.solarsystemscope.com/textures/. Display composite with adjusted colors and possible gap fills. The publisher does not provide a cartographic accuracy. Representative photosphere or cloud appearance; no fixed cloud/solar feature phase is claimed."
+    },
+    {
+      "id": "surface-uranus",
+      "title": "Solar System Scope / INOVE — uranus",
+      "url": "https://www.solarsystemscope.com/textures/download/2k_uranus.jpg",
+      "revision": "Published 2K download",
+      "license": "CC BY 4.0 https://creativecommons.org/licenses/by/4.0/",
+      "sha256": "d15239d46f82d3ea13d2b260b5b29b2a382f42f2916dae0694d0387b1204a09d",
+      "notes": "Solar System Scope / INOVE (NASA imagery and elevation sources), https://www.solarsystemscope.com/textures/. Display composite with adjusted colors and possible gap fills. The publisher does not provide a cartographic accuracy. Representative photosphere or cloud appearance; no fixed cloud/solar feature phase is claimed."
+    },
+    {
+      "id": "surface-neptune",
+      "title": "Solar System Scope / INOVE — neptune",
+      "url": "https://www.solarsystemscope.com/textures/download/2k_neptune.jpg",
+      "revision": "Published 2K download",
+      "license": "CC BY 4.0 https://creativecommons.org/licenses/by/4.0/",
+      "sha256": "cb42ea82709741d28b0af44d8b283cbc6dbd0c521a7f0e1e1e010ade00977df6",
+      "notes": "Solar System Scope / INOVE (NASA imagery and elevation sources), https://www.solarsystemscope.com/textures/. Display composite with adjusted colors and possible gap fills. The publisher does not provide a cartographic accuracy. Representative photosphere or cloud appearance; no fixed cloud/solar feature phase is claimed."
+    },
+    {
+      "id": "surface-jupiter",
+      "title": "NASA/JPL/Space Science Institute — Cassini PIA07782",
+      "url": "https://assets.science.nasa.gov/content/dam/science/psd/photojournal/pia/pia07/pia07782/PIA07782.jpg",
+      "revision": "PIA07782 (Cassini ISS, 2000-12-11/12)",
+      "license": "https://www.jpl.nasa.gov/jpl-image-use-policy/",
+      "sha256": "6b835ddd8036ea9efd25def04f75aa60b69b096025a37eeae5e9b6978e0a2281",
+      "notes": "NASA Photojournal https://science.nasa.gov/photojournal/cassinis-best-maps-of-jupiter-cylindrical-map/. System III west longitudes decrease left to right (180, 150, ... 0, 330 ... 180) in PDS grid https://pds-atmospheres.nmsu.edu/Jupiter/PIA07782_fig2.jpg; grid SHA-256 6e2f6bbedf9fdaa11a89a7f8dec5359ac4961b8dee34159ee075f54c9a2e1b6c. Raster is east-right with longitude -180° at left and planetocentric latitude 90° at top. Resampled with ImageMagick 7.1.2-34: -strip -resize 2048x1024! -sampling-factor 4:4:4 -quality 92. Historical cloud mosaic, adjusted to suppress illumination; feature positions evolve."
+    },
+    {
+      "id": "surface-moon-jupiter-i",
+      "title": "NASA/JPL-Caltech/USGS — Io Voyager/Galileo map",
+      "url": "https://maps.jpl.nasa.gov/tmaps/pix/jup1vss2.jpg",
+      "revision": "JPL Solar System Simulator 1440×720",
+      "license": "https://www.jpl.nasa.gov/jpl-image-use-policy/",
+      "sha256": "71c574f74555552fa4bec70931e954c6139d3489df825c9edf40213d49cba132",
+      "notes": "Source list and attribution https://maps.jpl.nasa.gov/tmaps/jupiter.html. Legacy mosaic with incomplete or interpolated coverage. Nominal registration checked against Pele in the southern hemisphere roughly at 105° east; quantitative registration unverified."
+    },
+    {
+      "id": "surface-moon-jupiter-ii",
+      "title": "NASA/JPL-Caltech/USGS — Europa Voyager/Galileo map",
+      "url": "https://maps.jpl.nasa.gov/tmaps/pix/jup2vuu2.jpg",
+      "revision": "JPL Solar System Simulator 1440×720",
+      "license": "https://www.jpl.nasa.gov/jpl-image-use-policy/",
+      "sha256": "166057ff6deea19b2eeedf82fe0a6694837b6e7236fb19c734d56cb42e979e0f",
+      "notes": "Source list and attribution https://maps.jpl.nasa.gov/tmaps/jupiter.html. Legacy mosaic with incomplete or interpolated coverage. Nominal registration checked against supplier projection and nominal atlas alignment; prime meridian and handedness not confirmed; quantitative registration unverified."
+    },
+    {
+      "id": "surface-moon-jupiter-iii",
+      "title": "NASA/JPL-Caltech/USGS — Ganymede Voyager/Galileo map",
+      "url": "https://maps.jpl.nasa.gov/tmaps/pix/jup3vuu2.jpg",
+      "revision": "JPL Solar System Simulator 1440×720",
+      "license": "https://www.jpl.nasa.gov/jpl-image-use-policy/",
+      "sha256": "4afad9cce0c224d506e649564ebf9186f116632cb8a777a6e8773e07d5c944a3",
+      "notes": "Source list and attribution https://maps.jpl.nasa.gov/tmaps/jupiter.html. Legacy mosaic with incomplete or interpolated coverage. Nominal registration checked against Galileo Regio in the western hemisphere; quantitative registration unverified."
+    },
+    {
+      "id": "surface-moon-jupiter-iv",
+      "title": "NASA/JPL-Caltech/USGS — Callisto Voyager/Galileo map",
+      "url": "https://maps.jpl.nasa.gov/tmaps/pix/jup4vuu2.jpg",
+      "revision": "JPL Solar System Simulator 1440×720",
+      "license": "https://www.jpl.nasa.gov/jpl-image-use-policy/",
+      "sha256": "1cc2dca20f7ea1e6c501f0e344af549318e90060e973f2606075ffa03f12acb6",
+      "notes": "Source list and attribution https://maps.jpl.nasa.gov/tmaps/jupiter.html. Legacy mosaic with incomplete or interpolated coverage. Nominal registration checked against Valhalla in the western hemisphere; quantitative registration unverified."
+    }
+  ],
+  "objects": [
+    {
+      "id": "sun",
+      "surface": {
+        "kind": "equirectangular",
+        "source_id": "surface-sun",
+        "sha256": "ff0f076ba65e03b5ab518451bc96699325be38e3ccbdd5869ee1c00f3a0c8816",
+        "url": "/planet-textures/ff0f076ba65e03b5ab518451bc96699325be38e3ccbdd5869ee1c00f3a0c8816/sun.jpg",
+        "width": 2048,
+        "height": 1024,
+        "registration": {
+          "frame": null,
+          "longitude_direction": null,
+          "longitude_at_u0_deg": null,
+          "latitude_type": null,
+          "north_at_top": true,
+          "accuracy_deg": null
+        }
+      }
+    },
+    {
+      "id": "mercury",
+      "surface": {
+        "kind": "equirectangular",
+        "source_id": "surface-mercury",
+        "sha256": "5a5c80607f643496bac9a631e71957def35ed788895f18b678ac849c2b38e48a",
+        "url": "/planet-textures/5a5c80607f643496bac9a631e71957def35ed788895f18b678ac849c2b38e48a/mercury.jpg",
+        "width": 2048,
+        "height": 1024,
+        "registration": {
+          "frame": null,
+          "longitude_direction": null,
+          "longitude_at_u0_deg": null,
+          "latitude_type": null,
+          "north_at_top": true,
+          "accuracy_deg": null
+        }
+      }
+    },
+    {
+      "id": "venus",
+      "surface": {
+        "kind": "equirectangular",
+        "source_id": "surface-venus",
+        "sha256": "225012ad4911730605c4e189ca2a3bf674fce50cc48aab4102b936b47d6991ac",
+        "url": "/planet-textures/225012ad4911730605c4e189ca2a3bf674fce50cc48aab4102b936b47d6991ac/venus.jpg",
+        "width": 2048,
+        "height": 1024,
+        "registration": {
+          "frame": null,
+          "longitude_direction": null,
+          "longitude_at_u0_deg": null,
+          "latitude_type": null,
+          "north_at_top": true,
+          "accuracy_deg": null
+        }
+      }
+    },
+    {
+      "id": "earth",
+      "surface": {
+        "kind": "equirectangular",
+        "source_id": "surface-earth",
+      "sha256": "20a8104c6caa6a08561c735cfcb73ed22c15651925be04ec337226a1d4ffdab1",
+      "url": "/planet-textures/20a8104c6caa6a08561c735cfcb73ed22c15651925be04ec337226a1d4ffdab1/earth.jpg",
+        "width": 2048,
+        "height": 1024,
+        "registration": {
+        "frame": "EPSG_4326",
+          "longitude_direction": "east",
+          "longitude_at_u0_deg": -180,
+        "latitude_type": "planetographic",
+          "north_at_top": true,
+          "accuracy_deg": null
+        }
+      }
+    },
+    {
+      "id": "moon",
+      "surface": {
+        "kind": "equirectangular",
+        "source_id": "surface-moon",
+        "sha256": "2764ba6535ea0481a062846ee033cc7a909dae05b31a8fd13f3e98f3a7fd92bd",
+        "url": "/planet-textures/2764ba6535ea0481a062846ee033cc7a909dae05b31a8fd13f3e98f3a7fd92bd/moon.jpg",
+        "width": 2048,
+        "height": 1024,
+        "registration": {
+          "frame": null,
+          "longitude_direction": "east",
+          "longitude_at_u0_deg": -180,
+          "latitude_type": null,
+          "north_at_top": true,
+          "accuracy_deg": null
+        }
+      }
+    },
+    {
+      "id": "mars",
+      "surface": {
+        "kind": "equirectangular",
+        "source_id": "surface-mars",
+        "sha256": "2d187f3e77a98eaa8cea5f4cc722f633c122ef170b9e94ace6b5fb6cbc3f8e01",
+        "url": "/planet-textures/2d187f3e77a98eaa8cea5f4cc722f633c122ef170b9e94ace6b5fb6cbc3f8e01/mars.jpg",
+        "width": 2048,
+        "height": 1024,
+        "registration": {
+          "frame": null,
+          "longitude_direction": "east",
+          "longitude_at_u0_deg": -180,
+          "latitude_type": null,
+          "north_at_top": true,
+          "accuracy_deg": null
+        }
+      }
+    },
+    {
+      "id": "saturn",
+      "surface": {
+        "kind": "equirectangular",
+        "source_id": "surface-saturn",
+        "sha256": "54a900ca9bf7ab62e70f862852759abdf342e6d6436a95a2fe9ebdb6bcd3bbac",
+        "url": "/planet-textures/54a900ca9bf7ab62e70f862852759abdf342e6d6436a95a2fe9ebdb6bcd3bbac/saturn.jpg",
+        "width": 2048,
+        "height": 1024,
+        "registration": {
+          "frame": null,
+          "longitude_direction": null,
+          "longitude_at_u0_deg": null,
+          "latitude_type": null,
+          "north_at_top": true,
+          "accuracy_deg": null
+        }
+      }
+    },
+    {
+      "id": "uranus",
+      "surface": {
+        "kind": "equirectangular",
+        "source_id": "surface-uranus",
+        "sha256": "d15239d46f82d3ea13d2b260b5b29b2a382f42f2916dae0694d0387b1204a09d",
+        "url": "/planet-textures/d15239d46f82d3ea13d2b260b5b29b2a382f42f2916dae0694d0387b1204a09d/uranus.jpg",
+        "width": 2048,
+        "height": 1024,
+        "registration": {
+          "frame": null,
+          "longitude_direction": null,
+          "longitude_at_u0_deg": null,
+          "latitude_type": null,
+          "north_at_top": true,
+          "accuracy_deg": null
+        }
+      }
+    },
+    {
+      "id": "neptune",
+      "surface": {
+        "kind": "equirectangular",
+        "source_id": "surface-neptune",
+        "sha256": "cb42ea82709741d28b0af44d8b283cbc6dbd0c521a7f0e1e1e010ade00977df6",
+        "url": "/planet-textures/cb42ea82709741d28b0af44d8b283cbc6dbd0c521a7f0e1e1e010ade00977df6/neptune.jpg",
+        "width": 2048,
+        "height": 1024,
+        "registration": {
+          "frame": null,
+          "longitude_direction": null,
+          "longitude_at_u0_deg": null,
+          "latitude_type": null,
+          "north_at_top": true,
+          "accuracy_deg": null
+        }
+      }
+    },
+    {
+      "id": "jupiter",
+      "surface": {
+        "kind": "equirectangular",
+        "source_id": "surface-jupiter",
+        "sha256": "2a2d15118170955f7bc5a1fc80bf8d724e9dcd1506bc7261d6d486668cd39765",
+        "url": "/planet-textures/2a2d15118170955f7bc5a1fc80bf8d724e9dcd1506bc7261d6d486668cd39765/jupiter.jpg",
+        "width": 2048,
+        "height": 1024,
+        "registration": {
+          "frame": "IAU_JUPITER",
+          "longitude_direction": "east",
+          "longitude_at_u0_deg": -180,
+          "latitude_type": "planetocentric",
+          "north_at_top": true,
+          "accuracy_deg": null
+        }
+      }
+    },
+    {
+      "id": "moon-jupiter-i",
+      "surface": {
+        "kind": "equirectangular",
+        "source_id": "surface-moon-jupiter-i",
+        "sha256": "71c574f74555552fa4bec70931e954c6139d3489df825c9edf40213d49cba132",
+        "url": "/planet-textures/71c574f74555552fa4bec70931e954c6139d3489df825c9edf40213d49cba132/moon-jupiter-i.jpg",
+        "width": 1440,
+        "height": 720,
+        "registration": {
+          "frame": null,
+          "longitude_direction": "east",
+          "longitude_at_u0_deg": -180,
+          "latitude_type": null,
+          "north_at_top": true,
+          "accuracy_deg": null
+        }
+      }
+    },
+    {
+      "id": "moon-jupiter-ii",
+      "surface": {
+        "kind": "equirectangular",
+        "source_id": "surface-moon-jupiter-ii",
+        "sha256": "166057ff6deea19b2eeedf82fe0a6694837b6e7236fb19c734d56cb42e979e0f",
+        "url": "/planet-textures/166057ff6deea19b2eeedf82fe0a6694837b6e7236fb19c734d56cb42e979e0f/moon-jupiter-ii.jpg",
+        "width": 1440,
+        "height": 720,
+        "registration": {
+          "frame": null,
+          "longitude_direction": null,
+          "longitude_at_u0_deg": null,
+          "latitude_type": null,
+          "north_at_top": true,
+          "accuracy_deg": null
+        }
+      }
+    },
+    {
+      "id": "moon-jupiter-iii",
+      "surface": {
+        "kind": "equirectangular",
+        "source_id": "surface-moon-jupiter-iii",
+        "sha256": "4afad9cce0c224d506e649564ebf9186f116632cb8a777a6e8773e07d5c944a3",
+        "url": "/planet-textures/4afad9cce0c224d506e649564ebf9186f116632cb8a777a6e8773e07d5c944a3/moon-jupiter-iii.jpg",
+        "width": 1440,
+        "height": 720,
+        "registration": {
+          "frame": null,
+          "longitude_direction": "east",
+          "longitude_at_u0_deg": -180,
+          "latitude_type": null,
+          "north_at_top": true,
+          "accuracy_deg": null
+        }
+      }
+    },
+    {
+      "id": "moon-jupiter-iv",
+      "surface": {
+        "kind": "equirectangular",
+        "source_id": "surface-moon-jupiter-iv",
+        "sha256": "1cc2dca20f7ea1e6c501f0e344af549318e90060e973f2606075ffa03f12acb6",
+        "url": "/planet-textures/1cc2dca20f7ea1e6c501f0e344af549318e90060e973f2606075ffa03f12acb6/moon-jupiter-iv.jpg",
+        "width": 1440,
+        "height": 720,
+        "registration": {
+          "frame": null,
+          "longitude_direction": "east",
+          "longitude_at_u0_deg": -180,
+          "latitude_type": null,
+          "north_at_top": true,
+          "accuracy_deg": null
+        }
+      }
+    }
+  ]
+}

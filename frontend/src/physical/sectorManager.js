@@ -13,6 +13,9 @@ export const SECTOR_LIMITS = Object.freeze({ concurrency:4, queue:128, objects:4
 const abortError = () => new DOMException('cancelled', 'AbortError');
 const fail = message => { throw new Error(message); };
 const emptyCost = () => ({objects:0, serialized:0, decoded:0});
+// Before the camera emits its first neighborhood, only Earth and its vicinity
+// are needed. The next selection uses the measured camera state.
+const INITIAL_EARTH_AREA = {offset:[0,-1200000,800000], radius:3e6};
 const clientIdentity = () => {
   if (typeof crypto.randomUUID === 'function') return crypto.randomUUID();
   // getRandomValues also works for an HTTP LAN origin without randomUUID.
@@ -87,18 +90,20 @@ export class PhysicalSectorManager {
   check(state, attemptSignal) {
     if (state.controller.signal.aborted || state.generation !== this.generation || attemptSignal?.aborted) throw abortError();
   }
-  load({milliseconds, neighborhood=null, anchor='earth', signal, context='', retainPrevious=false}={}) {
-    context = JSON.stringify([context, neighborhood, anchor]);
+  load({milliseconds, neighborhood=null, anchor='earth', signal, context='', retainPrevious=false,
+    retentionContext=null, includeSun=false}={}) {
+    context = JSON.stringify([context, neighborhood, anchor, includeSun]);
+    const residencyKey = retentionContext === null ? context : JSON.stringify([retentionContext, anchor, includeSun]);
     const key = JSON.stringify([milliseconds, neighborhood, anchor, context]);
     if (this.current?.key === key && this.current.signal === signal && !signal?.aborted) return this.current.promise;
     const previous = this.current;
     const drained = previous?.promise.then(() => {}, () => {}) || this.draining;
     if (previous) this.abortSelection(previous);
-    if (!retainPrevious || this.resident?.context !== context) {
+    if (!retainPrevious || this.resident?.context !== residencyKey) {
       if (this.resident) this.metrics.evictions++;
       this.resident = null;
     }
-    const state = {key, context, signal, milliseconds, generation:++this.generation,
+    const state = {key, context:residencyKey, signal, milliseconds, generation:++this.generation,
       controller:new AbortController(), cost:emptyCost(), reserved:emptyCost(), pending:0, queue:0};
     this.current = state;
     this.metrics.selections++;
@@ -107,8 +112,8 @@ export class PhysicalSectorManager {
     if (signal?.aborted) abort();
     // Drain aborted workers before admitting the next selection, so context
     // churn cannot temporarily exceed the manager's transport concurrency.
-    const select = () => { this.check(state); return this.select(state, neighborhood, anchor); };
-    state.promise = (drained ? drained.then(select) : this.select(state, neighborhood, anchor)).finally(() => {
+    const select = async () => { this.check(state); return this.select(state, neighborhood, anchor, includeSun); };
+    state.promise = (drained ? drained.then(select) : select()).finally(() => {
       signal?.removeEventListener('abort', abort);
       if (this.current === state) this.current = null;
     });
@@ -236,12 +241,16 @@ export class PhysicalSectorManager {
     if (bytes > this.limits.response) fail('Превышен размер ответа сектора');
     return {body, bytes, status:response.status, ok:response.ok, retryAfter:response.headers?.get?.('Retry-After')};
   }
-  async select(state, neighborhood, anchor) {
+  async select(state, neighborhood, anchor, includeSun) {
     const params = new URLSearchParams({at:new Date(state.milliseconds).toISOString(), anchor});
-    const area = neighborhood || {offset:[0,0,0], radius:1e13};
+    const area = neighborhood || (anchor === 'earth' ? INITIAL_EARTH_AREA : {offset:[0,0,0], radius:1e13});
     ['dx','dy','dz'].forEach((key,a) => params.set(key, String(area.offset[a])));
     if(area.origin)['ox','oy','oz'].forEach((key,a)=>params.set(key,String(area.origin[a])));
     params.set('radius', String(area.radius));
+    if (includeSun) {
+      params.set('include_sun', 'true');
+      params.set('include_sky', 'true');
+    }
     try {
       for (let attempt=0; attempt<2; attempt++) {
         state.attempt = attempt;
@@ -249,6 +258,10 @@ export class PhysicalSectorManager {
         try {
           const manifest = await this.request(state, this.root+'nearby?'+params, controller.signal);
           this.account(state);
+          const anchorPosition = manifest.query?.anchor_position_km;
+          if (anchorPosition !== undefined && (area.origin || manifest.query.anchor !== anchor
+              || !Array.isArray(anchorPosition) || anchorPosition.length !== 3 || !anchorPosition.every(Number.isFinite)))
+            fail('Несогласованный опорный центр выборки');
           if (manifest.sectors === undefined && !neighborhood) return this.publish(state, manifest);
           if (!Array.isArray(manifest.sectors) || manifest.sectors.length > this.limits.queue
               || manifest.objects.length !== 0) fail('Некорректный manifest положений / очередь');
@@ -256,12 +269,14 @@ export class PhysicalSectorManager {
           const ids = new Set();
           for (const sector of manifest.sectors) {
             if (!validPositionId(sector.id) || ids.has(sector.id)) fail('Некорректный ID сектора');
+            if (sector.object_count !== undefined && (!Number.isSafeInteger(sector.object_count)
+                || sector.object_count < 0 || sector.object_count > this.limits.sectorObjects)) fail('Некорректное число объектов сектора');
             ids.add(sector.id);
             if (sector.revision !== manifest.revision) throw new PositionRevisionChanged();
           }
           // Known counts allow rejection before any sector work. Without counts,
           // each bounded response is admitted before becoming staging residency.
-          if (manifest.sectors.every(s => Number.isSafeInteger(s.object_count) && s.object_count >= 0 && s.object_count <= this.limits.sectorObjects))
+          if (manifest.sectors.every(s => s.object_count !== undefined))
             this.admit(state, {objects:manifest.sectors.reduce((n,s)=>n+s.object_count,0)});
           const bodies = new Array(manifest.sectors.length); let next = 0, failure;
           state.queue = bodies.length; this.account(state);
@@ -272,10 +287,11 @@ export class PhysicalSectorManager {
                 const index = next++, sector = manifest.sectors[index]; state.queue--;
                 const query = new URLSearchParams({at:params.get('at'), revision:manifest.revision});
                 if (manifest.temporal_revision !== undefined) query.set('temporal_revision', manifest.temporal_revision);
-                const body = await this.request(state, this.root+'sectors/'+encodeURIComponent(sector.id)+'?'+query, controller.signal, Number.isSafeInteger(sector.object_count) && sector.object_count >= 0 && sector.object_count <= this.limits.sectorObjects ? sector.object_count : 0);
+                const body = await this.request(state, this.root+'sectors/'+encodeURIComponent(sector.id)+'?'+query, controller.signal, sector.object_count ?? 0);
                 if (body.revision !== manifest.revision || body.registry_revision !== manifest.registry_revision
                     || body.temporal_revision !== manifest.temporal_revision) throw new PositionRevisionChanged();
                 if (body.sector !== sector.id || body.jd_tdb !== manifest.jd_tdb
+                    || (sector.object_count !== undefined && body.objects.length !== sector.object_count)
                     || body.evaluated_at !== manifest.evaluated_at
                     || POSITION_COORDINATE_FIELDS.some(key => body.coordinates[key] !== manifest.coordinates[key])) fail('Несогласованный сектор или момент положений');
                 bodies[index] = body; state.pending++; this.account(state);

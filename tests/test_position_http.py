@@ -46,9 +46,12 @@ class PositionHTTPTests(unittest.TestCase):
                     return response.status,json.loads(response.read()),response.headers
             except urllib.error.HTTPError as error:return error.code,json.loads(error.read()),error.headers
         try:
-            deadline=time.monotonic()+5
+            # A clean test container builds the complete offline solar index
+            # before binding HTTP. The request deadlines below stay separate.
+            deadline=time.monotonic()+45
             while not server.started:
-                if time.monotonic()>deadline:self.fail('HTTP server startup timed out')
+                if not thread.is_alive() or time.monotonic()>deadline:
+                    self.fail('HTTP server startup failed or timed out')
                 time.sleep(.005)
             # Disconnect while the first worker is executing a native operation.
             connection=socket.create_connection(('127.0.0.1',port),timeout=1)

@@ -14,11 +14,12 @@
 |`systems[]`|`id, sector_id, offset_km` относительно сектора|
 |`bodies[]`|`id, system_id, offset_km` относительно системы|
 
-Production: сектор `solar:verified`, система `solar:verified:ssb`; начала —
+После discovery каждому сектору соответствует система `<sector_id>:ssb`. Прямой
+агрегат использует `solar:verified` и `solar:verified:ssb`. Все начала —
 SSB `[0,0,0]`, опоры, не тела. Суффикс ревизии `hierarchy1-ssb1`;
 ETag учитывает payload; `nearby` — manifest без body hierarchy.
-Канонические `objects[].position`, пять центров/интервалы DE440s и source_epoch
-не меняются. Неизвестные `system_id/offset_km/accuracy` — null.
+Канонические `objects[].position` передаются без изменения. Родительская планета
+доступна в `sources/1` через `parent_id`. Неизвестные `system_id/offset_km/accuracy` — null.
 
 ## Проверки и преобразования frontend
 

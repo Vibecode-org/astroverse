@@ -1,0 +1,14 @@
+# Run with: docker compose -f docker-compose.yml -f compose.remote.yml up -d --build --wait
+services:
+  backend:
+    build:
+      target: remote
+    environment:
+      ASTROVERSE_RELEASE_BASE_URL: ${ASTROVERSE_RELEASE_BASE_URL:?Set the object release base URL}
+      ASTROVERSE_RELEASE_MANIFEST_SHA256: ${ASTROVERSE_RELEASE_MANIFEST_SHA256:?Pin the release manifest SHA-256}
+      ASTROVERSE_RELEASE_ALLOW_HTTP: ${ASTROVERSE_RELEASE_ALLOW_HTTP:-}
+      ASTROVERSE_RELEASE_CACHE_DIR: /tmp/astroverse-release
+    volumes: !reset []
+    healthcheck:
+      start_period: 5m
+      retries: 12

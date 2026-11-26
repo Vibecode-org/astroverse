@@ -2,6 +2,7 @@ import { describe, it, expect, vi } from 'vitest';
 import * as THREE from 'three';
 import { renderPosition, verifiedRows } from '../src/physical/coordinates.js';
 import { createPhysicalLayer } from '../src/physical/PhysicalScene.jsx';
+import { combinePositionFrames, validatePositionFrame } from '../src/physical/sectorFrame.js';
 
 const coordinates = { representation: 'simulation_position', unit: 'km', reference_system: 'ICRF', origin: 'solar_system_barycenter', corrections: 'NONE', time_scale: 'TDB' };
 const frame = objects => ({ version: 'positions/1', coordinates, jd_tdb: 2451545, objects });
@@ -87,8 +88,46 @@ describe('physical centers', () => {
     expect(JSON.stringify(value)).toBe(original);layer.dispose();
   });
 
+  it('keeps same-frame distant planets pickable and uses the resident ID when its sector arrives', () => {
+    const scene = new THREE.Scene(), layer = createPhysicalLayer(scene);
+    const camera = new THREE.PerspectiveCamera(50, 1, 0.00001, 1e8);
+    const jupiter = [2e8, 8e8, 0], earth = [1e8, 0, 0];
+    const value = { ...frame([row('earth', earth)]), sunPositionKm: [0, 0, 0], skyPositionsKm: { jupiter } };
+    const models = new Map([['jupiter', { photometry: { absolute_v_mag: -9.4 } }]]);
+    camera.position.set(0, 0, 5);
+    camera.lookAt(1000, 0, -8000);
+    layer.update(value, 'earth', false, null, [], null, null, models);
+    layer.tick(camera, 1, 600);
+    expect(layer.pick(camera, 300, 300, 600, 600)).toBe('jupiter');
+    expect(layer.inspect()).toMatchObject({ rows: [{ id: 'earth', position: earth }],
+      skyRows: [{ id: 'jupiter', position: jupiter }] });
+    const marker = layer.stats().assignments.find(item => item.id === 'jupiter');
+    layer.update({ ...value, objects: [...value.objects, row('jupiter', jupiter)] }, 'earth',
+      false, null, [], null, null, models);
+    layer.tick(camera, 1, 600);
+    expect(layer.inspect().skyRows).toEqual([]);
+    expect(layer.stats().assignments.filter(item => item.id === 'jupiter')).toEqual([marker]);
+    layer.dispose();
+  });
+
 });
 
+it('validates nonresident sky vectors and rejects conflicts with resident sector rows', () => {
+  const at = '2020-04-05T12:00:00Z', milliseconds = Date.parse(at);
+  const jupiter = [1e8, 8e8, 0];
+  const manifest = { ...frame([]), revision: 'r', coordinates: { ...coordinates, revision: 'r' },
+    evaluated_at: at, query: { anchor: 'earth' }, sun_position_km: [0, 0, 0], sky_positions_km: { jupiter } };
+  validatePositionFrame(manifest, milliseconds);
+  const local = { ...manifest, objects: [row('jupiter', jupiter)] };
+  expect(combinePositionFrames(manifest, [local], milliseconds).skyPositionsKm).toEqual({ jupiter });
+  expect(combinePositionFrames(manifest, [], milliseconds).skyPositionsKm).toEqual({ jupiter });
+  const inconsistent = {...local, objects: [row('jupiter', [1e8, 4e8, 0])]};
+  expect(() => combinePositionFrames(manifest, [inconsistent], milliseconds)).toThrow('небе');
+  for (const patch of [{ synthetic: true }, { sun_position_km: null }, { sky_positions_km: { sun: jupiter } },
+    { sky_positions_km: { jupiter: [1e8, 8e8, NaN] } }, { sky_positions_km: [] }]) {
+    expect(() => validatePositionFrame({ ...manifest, ...patch }, milliseconds)).toThrow();
+  }
+});
 
 it('rejects missing and incompatible time scales even in flat positions/1',()=>{
   const value=frame([row('earth',[1,2,3])]);
@@ -96,4 +135,19 @@ it('rejects missing and incompatible time scales even in flat positions/1',()=>{
     expect(()=>verifiedRows({...value,coordinates:{...coordinates,time_scale:scale}})).toThrow('контракт');
   }
   expect(verifiedRows(value)).toHaveLength(1);
+});
+
+it('updates the moving origin from this requested-time discovery even when the selected sector excludes the anchor',()=>{
+  const scene=new THREE.Scene(),layer=createPhysicalLayer(scene);
+  layer.update(frame([row('earth',[1e8,0,0])]),'earth');
+  for(const x of [2e8,3e8,2e8]){
+    const position=[x+500,10,20],value={...frame([row('moon',position)]),
+      query:{anchor:'earth',anchor_position_km:[x,0,0]}};
+    layer.update(value,'earth');
+    const snapshot=layer.inspect();
+    expect(snapshot.origin).toEqual([x,0,0]);
+    expect(snapshot.rows).toEqual([{id:'moon',position}]);
+    expect(snapshot.render).toEqual(Array.from(Float32Array.from(renderPosition(position,[x,0,0]))));
+  }
+  layer.dispose();
 });

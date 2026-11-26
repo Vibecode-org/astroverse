@@ -38,11 +38,17 @@ volumes. Основной compose не переключается, synthetic д�
 Нужны системный Chrome и установленный Chrome DevTools MCP. Обычная сцена:
 
 ```bash
-python3 tests/browser_physical_mcp.py --catalog 3471
+python3 tests/browser_physical_mcp.py --catalog 3471 --solar-centers 463
 python3 tests/browser_mcp.py --catalog 3471 --report /tmp/astroverse-legacy.json
 python3 tests/browser_navigation_mcp.py --report /tmp/astroverse-navigation.json
 python3 tests/browser_depth_mcp.py --report /tmp/astroverse-depth.json
+python3 tests/browser_stellar_sky_mcp.py --gpu hardware --report /tmp/astroverse-stellar-hardware.json
+python3 tests/browser_stellar_sky_mcp.py --gpu swiftshader --report /tmp/astroverse-stellar-swiftshader.json
 ```
+
+Для повтора подлёта к Сатурну на дате пользовательского кадра добавьте
+`--date 2026-11-25T06:14:25`. Прогон сверяет пиксели диска и кольца B
+при одной физической позе в обзоре, в полёте до и после выбора и в фокусе.
 
 Остальные runners: `browser_lod_mcp.py` (picking/Retina/hysteresis),
 `browser_positions_recovery_mcp.py` (409/errors), `browser_latency_mcp.py`
@@ -168,6 +174,24 @@ API, not massive positions.
 
 ## Temporal physical streaming slice
 
+Для штатной солнечной публикации с 463 центрами запустите из корня проекта:
+
+```bash
+python3 -m tests.verify_solar_publication --omit-id moon-s-2005-s-1 moon-s-2009-s-1 --report /tmp/solar-http.json
+python3 tests/browser_solar_publication_mcp.py --receipt /tmp/solar-http.json --report /tmp/solar-chrome.json
+python3 tests/browser_real_temporal_mcp.py --expanded --samples 6 --repeats 1 --diagnostics --report /tmp/solar-timing.json
+```
+
+Первая команда сверяет все ID и родительские связи через API, включая
+координаты по отдельным маршрутам, общий кадр и его привязку ко времени и
+ревизиям. Вторая проверяет обзор и восемь планетных систем в Chrome. Для
+численной сверки установите `spiceypy==8.4.0` рядом с backend requirements.
+Команда `python -m tests.verify_solar_candidate_sweep` принимает те же ID
+исключений и `--report`. Она проверяет положения внутри каждого временного
+интервала, в том числе границы пространства. `tests.verify_solar_vectors`
+сравнивает опубликованные векторы и швы с CSPICE и Horizons. Допуски,
+номера версий файлов и команды восстановления есть в [отчёте](../docs/reports/solar_system_verified_publication.json).
+
 [Contract and budgets](../docs/PHYSICAL_STREAMING.md); one compact result:
 [physical_streaming_report.json](../docs/reports/physical_streaming_report.json).
 Five real DE440s centers are separate from explicitly synthetic affine scaling.
@@ -206,3 +230,119 @@ check React clock coalescing/late responses/revision races. Production numerics:
 independently checks swept completeness/seams/tangency/null/reversal/exact
 requested-time payloads. New route tests: publication conflicts, malformed index/
 model, per-publication interval 422 before 304, native-slot retention after timeout.
+
+## Real DE440s temporal envelopes
+
+The default index is `data/runtime/temporal.sqlite` in the existing runtime
+volume. Startup validates the pinned BSP and the selected index. It provisions
+a missing default file offline. `ASTROVERSE_REAL_TEMPORAL_PATH` selects an
+existing file inside the backend container. To recover a damaged publication,
+build at a fresh path under `/app/data/runtime`, verify it, then select the
+verified path and recreate the backend. Builds validate staged content before
+replacing an existing compatible publication.
+
+```bash
+docker compose run --rm --no-deps -w /app backend python -m data.real_temporal build /app/data/runtime/temporal-rebuilt.sqlite
+docker compose run --rm --no-deps -w /app backend python -m data.real_temporal verify /app/data/runtime/temporal-rebuilt.sqlite
+docker compose cp backend:/app/data/runtime/temporal.sqlite /tmp/de440-temporal.sqlite
+python3 -m tests.verify_de440_envelopes /tmp/de440-temporal.sqlite
+make coverage
+(cd frontend && npm run test:coverage && npm run build)
+python3 tests/browser_real_temporal_mcp.py --report /tmp/de440-chrome.json
+python3 tests/browser_real_temporal_mcp.py --diagnostics --samples 6 --repeats 1 --report /tmp/de440-chrome-diagnostics.json
+```
+
+The independent verifier parses SPK records and checks every published box
+using exact rational arithmetic. Backend coverage also runs direct Skyfield
+checks at bucket and SPK seams, UTC and raw JD bounds, and the 100 Horizons
+vectors. The browser benchmark checks Earth-local, overview and Mercury-local
+frames against direct `solar:verified` reads. Run the same HTTP and Chrome
+harnesses before and after updating the images. See the baseline revision,
+measured budgets, cold samples and reproduction commands in the sprint report.
+[DE440s temporal report](../docs/reports/de440_temporal_report.json)
+
+## Визуальные диски и object origin
+
+Проверка публикации из двух независимых источников данных выполняется до Chrome.
+Схема и параметры карт опубликованы в [PLANET_VISUALS](../docs/PLANET_VISUALS.md).
+Ракурсы сохраняются с фиксированной UTC, FOV и геометрией камеры. Автофокус
+замеряется отдельным сценарием, так как у версий меняется положение камеры.
+
+```bash
+python3 -m tests.verify_solar_publication \
+  --omit-id moon-s-2005-s-1 moon-s-2009-s-1 --report /tmp/solar-http.json
+python3 tests/browser_solar_publication_mcp.py --receipt /tmp/solar-http.json --report /tmp/solar-chrome.json
+python3 tests/browser_planet_visuals_mcp.py --baseline --output /tmp/planet-baseline
+python3 tests/browser_planet_visuals_mcp.py --active --output /tmp/planet-after-swiftshader
+python3 tests/browser_planet_visuals_mcp.py --active --browser-url http://127.0.0.1:19223 --output /tmp/planet-after-gpu
+```
+
+Baseline требует образов до визуальных изменений. По умолчанию Chrome MCP
+использует SwiftShader, а с `--browser-url` подключается к отдельно запущенному
+Chrome. Для аппаратной проверки сверяйте записанный `renderer`, размер canvas
+и DPR. При `--active` сценарий дополнительно поворачивает камеру на ±0,03 рад
+за 36 кадров и требует отправку всех 36 кадров. P95 неподвижного ракурса и
+движения записываются отдельно со счётчиками фактических отрисовок.
+`--body uranus` повторяет обзор и ракурсы выбранной планеты, а `--body sun`
+повторяет обзор и фокус Солнца. Оценки буферов и RGBA8+mip не включают
+память драйвера и ОС.
+
+Замер диаметра использует геометрию и шейдер диска из сцены. Временно диск
+рисуется белым на чёрном фоне. Суммарное покрытие пикселей после MSAA вдоль
+центральных горизонтали и вертикали сравнивается с непрерывными хордами
+проекции эллипсоида при том же FOV и положении. Исходная сцена затем
+восстанавливается для PNG. Допуск по диаметру остаётся 1 CSS px.
+
+Для воспроизведения с временным зеркалом подготовьте карты командой из
+[PLANET_VISUALS](../docs/PLANET_VISUALS.md) в `/tmp/astroverse-textures`.
+В отдельном терминале запустите зеркало на loopback и подключите временный
+frontend к сети уже работающего обычного Compose. Передайте браузерному
+скрипту `--base http://127.0.0.1:5175`.
+
+```bash
+python3 -m http.server 18483 --bind 127.0.0.1 --directory /tmp/astroverse-textures
+docker compose run --no-deps --rm -d -p 127.0.0.1:5175:8080 \
+  -e ASTROVERSE_TEXTURE_ORIGIN=http://host.docker.internal:18483 \
+  -e ASTROVERSE_TEXTURE_ALLOW_HTTP=1 --name astroverse-visual-recheck frontend
+```
+
+После прогона остановите временный frontend командой
+`docker stop astroverse-visual-recheck`, затем завершите HTTP-зеркало.
+
+## Солнечный диск и привязка карты Земли
+
+Парная проверка использует обычный Compose на 5173 и фиксированный
+момент 2020-04-05 12:00 UTC. Прогон `before` требует образов до спринта.
+Данные принятых кадров, список секторов, камеры, допуски, измерения и
+хеши снимков собраны в [отчёте](../docs/reports/sun_earth_acceptance.json).
+
+```bash
+python3 tests/stage_visual_objects.py /tmp/astroverse-earth-stage --body earth
+python3 tests/verify_earth_georeference.py --source /tmp/earth-nasa.tif \
+  --image /tmp/earth-published.jpg --coastline /tmp/ne_10m_coastline.zip \
+  --negative-controls --report /tmp/earth-controls.json
+python3 tests/browser_sun_earth_mcp.py --phase after --gpu hardware \
+  --landmarks /tmp/earth-controls.json --output /tmp/astroverse-sun-earth-metal
+python3 tests/browser_sun_earth_mcp.py --phase after --gpu swiftshader \
+  --landmarks /tmp/earth-controls.json --output /tmp/astroverse-sun-earth-swiftshader
+```
+
+URL и SHA-256 исходного GeoTIFF, JPEG, Natural Earth, NAIF PCK, LSK и
+бинарного PCK Земли приведены в отчёте. Для сверки ориентации используйте
+`spiceypy==8.4.0` и передайте в скрипт шесть `orientation_poses` из
+браузерных метрик.
+
+```bash
+jq '.orientation_poses' /tmp/astroverse-sun-earth-metal/metrics.json > /tmp/earth-poses.json
+python3 tests/verify_earth_orientation.py --pck /tmp/pck00011.tpc \
+  --lsk /tmp/naif0012.tls --itrf93 /tmp/earth-itrf93.bpc \
+  --base http://localhost:5173 --browser-poses /tmp/earth-poses.json
+make scene SCENE=sectors
+python3 tests/browser_sectors_mcp.py --report /tmp/sun-earth-sector-regression.json
+make scene-down
+```
+
+Chrome проверяет центр, диаметр, глубину солнечного диска и UV шейдером
+сцены. Для диска меньше пикселя замеряется сумма линейных вкладов
+RGBA8. Береговая сверка и поворот относительно CSPICE принимаются по
+раздельным численным допускам.

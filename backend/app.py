@@ -353,4 +353,9 @@ def live_ephemeris():
 
 # Physical positions have their own version; snapshot and render APIs keep their semantics.
 from backend.position_api import install_position_api
+from backend.stellar_api import install_stellar_api
+from backend.visual_api import install_visual_api
+
 install_position_api(app, etag_matches)
+install_stellar_api(app, etag_matches)
+install_visual_api(app, etag_matches)

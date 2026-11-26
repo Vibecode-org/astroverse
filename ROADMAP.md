@@ -1,6 +1,6 @@
 # ROADMAP — Astroverse
 
-2026-11-16. `[x]` проверено, `[~]` частично, `[ ]` открыто. Номера/статусы
+2026-11-25. `[x]` проверено, `[~]` частично, `[ ]` открыто. Номера/статусы
 сохранены; правка документации не означает приёмку.
 Результаты — [TEST_COVERAGE](docs/TEST_COVERAGE.md), команды — [tests/README](tests/README.md).
 
@@ -11,11 +11,24 @@
 данные тел/моделей — в обновляемой БД; JSON допустим для API/fixtures/tooling.
 Startup/offline SQLite и backup/restore приняты; общий body/model registry открыт.
 
-Далее: общий временной индекс/массовый physical streaming3.3 и инфраструктурная
-приёмка3.9/6 → расширение проверенных источников/моделей10.0.1/10.3/10.4 →
-реальный S-100k → поверхности/релиз. Полёт/synthetic S-100k — параллельная
-продуктовая ветка; новые тела не предпосылка инфраструктуры. Вне v1.0: VR,
-моды, multiplayer, полная процедурная вселенная, редактор планет, N-body.
+**Расширение физической Солнечной системы (3.3 и 10.4).** Обычная сцена
+публикует 463 центра с проверенным покрытием действующих диапазонов UTC/TDB.
+В их числе Солнце, восемь планет и 454 спутника, включая Луну. Работают поиск,
+карточки, фокус, выбранная дата и Now. Прежние пять центров повторно проверены.
+[Приёмка публикации](docs/reports/solar_system_verified_publication.json)
+
+В официальной сверке 2026-11-18 465 тел, включая 456 спутников. Для
+`S/2009 S 1` подтверждённой эфемериды нет на всём рабочем диапазоне. Для
+Дафниса прямые векторы Horizons заканчиваются в январе 2018 года. Кандидат
+SAT393 имеет скачки между дугами. Оба тела остаются в перечне с описанием
+пробелов и пропущены в публикации полного интервала.
+[Исходная сверка и данные источников](docs/reports/solar_system_acceptance.json)
+
+В дальнейшем остаются общий временной индекс и массовый physical streaming
+(3.3), инфраструктурная приёмка (3.9/6), расширение источников и моделей
+(10.0.1/10.3/10.4), реальный S-100k, поверхности и релиз. Полёт и synthetic
+S-100k — параллельная продуктовая ветка. Вне v1.0 остаются VR, моды,
+multiplayer, полная процедурная вселенная, редактор планет и N-body.
 
 Для v1.0 нужны: Docker macOS/Linux/LAN без ручных шагов; найти→подлететь→
 облететь→поверхность→галактика без перезагрузки/рывков; миллион записей без
@@ -40,7 +53,7 @@ ID-seed допустим для оформления. Shared ресурсы не
 изменяемые global singletons запрещены. Приёмка численная+реальный
 WebGL+пользовательский сценарий. Frame/origin/unit/epoch/time/source/accuracy
 объявлены; рабочий каталог в БД, startup без полного objects.json.
-[Физический контракт](docs/COORDINATES.md), [источники](docs/SOURCE_AUDIT.md).
+[Физический контракт](docs/COORDINATES.md), [источники](docs/SOURCES.md).
 
 ## 0–2. Legacy-база
 
@@ -54,11 +67,10 @@ WebGL+пользовательский сценарий. Frame/origin/unit/epoch
 - [x] 3.0 Snapshot/physics контракты раздельны; snapshot `at` всегда422.
 - [x] 3.1 SQLite R-tree/grid/octree,parent families,frames/null.
 - [x] 3.2 Bounded nearby/page/locate,snapshot pin/409,ETag; limits до304.
-- [~] 3.3 Atomic multisector manager,time/revisions/cancel/retry/admission/coalescing
-  проверен на ограниченном fixture. Добавлен ограниченный temporal SQLite slice:
-  five-center conservative lane и synthetic affine swept-AABB→positions→residency;
-  [контракт/бюджеты](docs/PHYSICAL_STREAMING.md). Общий временной индекс,
-  массовые реальные положения и весь3.3 открыты.
+- [~] 3.3 Штатная solar-публикация из 463 центров использует 15 секторов,
+  составные огибающие SPK, temporal SQLite и атомарный кадр с проверкой времени
+  и ревизий. Synthetic affine 100k/1 млн проверены отдельно. Общий временной
+  индекс и массовые реальные положения открыты. [Контракт и бюджеты](docs/PHYSICAL_STREAMING.md)
 - [~] 3.4 Ограниченные CPU/GPU budgets/cache/residency проверены; общий GPU manager открыт.
 - [x] 3.5 DiskCatalog,streaming JSON→SQLite на seed/100k/1млн; старый online builder списочный.
 - [x] 3.6 Separate sector/filtered caches8MiB,full BLOB chunks64KiB.
@@ -68,8 +80,17 @@ WebGL+пользовательский сценарий. Frame/origin/unit/epoch
   full imports не локальный patch; весь B и общий body/model DB registry открыты.
   Pinned SQLite,offline volume lifecycle,явная migration,backup/restore
   приняты отдельно. [Контракт](docs/SECTORS.md), [lifecycle](docs/STARTUP.md).
-- [~] 3.8 Ограниченные L0/L1,32detail/4096centers,128checks/RAF проверены;
-  массовый LOD/L2/физические размеры открыты.
+- [~] 3.8 Штатная солнечная сцена использует угловой LOD, глубину эллипсоидов
+  и ограниченное резидентное множество карт. Диски всех восьми планет проверены
+  в Chrome. Солнечный диск виден за пределами ближнего окна по положению из
+  принятого кадра. Проверены проекция, частичное и полное перекрытие Землёй,
+  видимость дробного диска у Нептуна и сохранение ID при переходе в обзор.
+  Восемь планет и Луна проецируются в поле зрения за пределами окна резидентности.
+  Измеренная астрометрия и фотометрия 12 192 звёзд дают отдельный небесный
+  слой с проекцией по позе камеры и окклюзией планетами.
+  Общий LOD дальних объектов остаётся открытым.
+  [Приёмка Солнца и Земли](docs/reports/sun_earth_acceptance.json)
+  [Звёздная публикация и модель](docs/STELLAR_SKY.md)
 - [~] 3.9 Unit/HTTP/Chrome/numeric/отказы текущего этапа приняты; общая нагрузочная
   приёмка/deep-sky positions открыты.
 
@@ -115,9 +136,13 @@ Docker/Chrome прошли. Новые substring queries — O(N); общий э
 
 - [~] 8.1 Ограниченный6DoF/selection/refocus на5centers/synthetic принят.
 - [~] 8.2 Float64 origin/rebase/log depth минимум принят; галактический диапазон открыт.
-- [ ] 8.3 Бесшовные physical L0↔L1↔L2.
+- [~] 8.3 Угловой переход маркер↔диск без разрыва кадра проверен для штатной
+  сцены. Повторный замер изолированного диска дал погрешность до 0,55 CSS px
+  при допуске 1. При движении камеры p95 на Metal до 16,8 мс, в SwiftShader
+  два сценария вышли за 80 мс. [Приёмка](docs/reports/planet_visuals_acceptance.json)
 - [ ] 8.4 Surface/terrain/normal maps/landing/horizon.
-- [ ] 8.5 Atmosphere/shadows/eclipses/rings.
+- [~] 8.5 Основные кольца Сатурна A/B/C и деление Кассини в физической сцене.
+  Атмосферы, тени, затмения и остальные кольца открыты.
 - [~] 8.6 Flight hints/speed/input isolation готовы; полный contextual UI/autocomplete открыт.
 - [ ] 8.7 Аппаратные60+fps/1080p,S-100k.
 - [ ] 8.8 Screenshot regressions ключевых сценариев.
@@ -136,25 +161,38 @@ resources и source freshness/import/solver/workers/disk/backup metrics.
 
 ## 10. Физическая достоверность `[~]`
 
-- [~] 10.0 Позиционные контракты приняты; rotation/pole/elements/epochs/albedo
-  требуют отдельной схемы/validation; выпущенный binary v2 layout не менять.
+- [~] 10.0 `visuals/1` в SQLite задаёт форму, размер, ориентацию, карту
+  и фотометрию с отдельными источниками и `null` для пробелов. Элементы и
+  эпохи других орбитальных моделей остаются открыты.
 - [~] 10.0.1 Opt-in5centers/source registry и SBDB import приняты; общий дисковый
   реестр/aliases/source adapters/coverage/refresh открыты. Новый объект модели
   не должен требовать ID-ветки scene/solver; ambiguity остаётся unknown.
 - [~] 10.1 UTC/TDB,pause/reverse/same-date return5centers приняты; общая ориентация,
   legacy time-state и ±100лет открыты. Состояние — функция времени без накопления.
-- [ ] 10.2 IAU rotation/poles/tilt/retrograde без двойного учёта,синхронность/либрация;
-  10.2.1 precession optional. Непроверенные численные ориентиры не defaults.
+- [~] 10.2 59 моделей IAU PCK с периодическими членами проверены по CSPICE
+  на действующем интервале TDB. Поворот Земли на шести кадрах, включая
+  возврат к дате, отдельно сверён с CSPICE. Высокоточные модели вращения
+  Земли и Луны и абсолютная точность положения деталей карт остаются открыты.
 - [ ] 10.3 Kepler/elements+rates/full phase/orientation/epoch,body-center/barycenter,
   lunar node precession. Неполное экзопланетное решение не requested-time position.
-- [~] 10.4 DE440s5centers offline приняты; остальные planet/moon/small-body models
-  проходят независимые эталоны и собственные time/frame/accuracy bounds.
+- [~] 10.4 Приняты 463 геометрических центра по закреплённым DE440s и SPK
+  планетных систем. Для двух спутников Сатурна остаются пробелы источников.
+  [Покрытие по телам и численные эталоны](docs/reports/solar_system_verified_publication.json)
 - [~] 10.5 Float64/floating origin/linear transforms5centers приняты; массовая
   hierarchy/LOD открыта. Проекции сохраняют направления из одной точки наблюдения.
-- [ ] 10.6 Source-based luminosity/color/phase; отсутствие параметров остаётся null.
+- [~] 10.6 39 записей фотометрии, ламбертова фаза и освещение от Солнца того
+  же кадра. Экспозиция зависит от положения наблюдателя. Измеренные фазовые
+  кривые и абсолютная фотометрия открыты.
 - [ ] 10.7 Shadow/eclipse/transit geometry, после отдельного расширения UTC.
-- [ ] 10.8 Attributed offline textures30–50bodies,physical albedo,verified shapes;
-  подтверждённые карты нынешних экзопланет/звёзд не предполагаются.
+- [~] 10.8 Штатная сцена читает 14 карт с SHA‑256 из отдельного RustFS во
+  внутренней сети Compose. Доступен настраиваемый URL чтения S3/CDN.
+  Отдельный remote-образ загружает SPK и неизменяемые SQLite в проверяемый
+  временный кэш. Remote-образ проверен через HTTP-зеркало.
+  Публичный origin, расширение до 30–50 тел и калиброванное альбедо
+  остаются открыты. В RustFS опубликована карта Земли NASA Blue Marble
+  в WGS 84. Геопривязка проверена по 18 опорным участкам береговой линии,
+  а UV и экранные положения проверены в Chrome. Абсолютная погрешность
+  всей карты остаётся неизвестной. [Поставка](docs/PLANET_VISUALS.md)
 - [~] 10.9 100Horizons vectors/numeric/HTTP/Chrome5centers приняты;
   orientation/events/other-source validation и прозрачная accuracy открыты.
 

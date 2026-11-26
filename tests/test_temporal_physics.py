@@ -168,17 +168,36 @@ class TemporalPhysicsTests(unittest.TestCase):
             for n in (127, 255):
                 self.assertIsNone(snapshot.positions([snapshot.object(f'synthetic-{n:07d}')], EPOCH)[0]['position'])
 
-    def test_real_lane_is_unconditional_for_only_five_existing_centers(self):
+    def test_real_sphere_query_matches_direct_solver_and_reverses(self):
+        from data.real_temporal import CORE_IDS, PROFILE
         index = ensure_real(Path(self.temporary.name) / 'real.sqlite')
         with index.snapshot() as snapshot:
-            self.assertEqual(snapshot.metadata['profile'], 'real-five')
-            expected = {'sun', 'earth', 'moon', 'mercury', 'venus'}
+            self.assertEqual(snapshot.metadata['profile'], PROFILE)
+            expected = set(CORE_IDS)
             self.assertEqual({row['id'] for row in snapshot.members('solar:verified')}, expected)
-            for jd in (TDB_START, EPOCH, math.nextafter(TDB_STOP, -math.inf)):
-                for center in ([0, 0, 0], [1e13, -1e13, 1e13]):
-                    self.assertEqual(snapshot.candidates(center, 0, jd),
-                                     [{'id': 'solar:verified', 'object_count': 5}])
-            self.assertIsNone(snapshot.object('mars'))
+            from data.ephemeris import Ephemeris
+            engine = Ephemeris()
+            self.addCleanup(engine.close)
+            seam = TDB_START + snapshot.metadata['bucket_days']
+            dates = [TDB_START, math.nextafter(seam, -math.inf), seam,
+                     math.nextafter(seam, math.inf), EPOCH, math.nextafter(TDB_STOP, -math.inf)]
+            fixed = engine.evaluate(jd_tdb=TDB_START, ids=['mercury'])['objects'][0]['position']
+            for jd in dates + dates[::-1]:
+                objects = engine.evaluate(jd_tdb=jd)['objects']
+                sector = {row['id']: snapshot.object(row['id'])['sector_id'] for row in objects}
+                for row in (row for row in objects if row['id'] in expected or jd == EPOCH):
+                    vector = row['position']
+                    for center, radius in ((vector, 0), ([vector[0]+1024, *vector[1:]], 1024),
+                                           (fixed, 1), ([1e12]*3, 0)):
+                        actual = {s['id'] for s in snapshot.candidates(center, radius, jd)}
+                        inside = {sector[r['id']] for r in objects if math.dist(r['position'], center) <= radius}
+                        self.assertLessEqual(inside, actual)
+                if jd == EPOCH:
+                    mercury = next(r for r in objects if r['id'] == 'mercury')
+                    self.assertGreater(math.dist(fixed, mercury['position']), 1)
+                    # The swept box still intersects this old point.
+                    self.assertIn('solar:mercury', {s['id'] for s in snapshot.candidates(fixed, 1, jd)})
+            self.assertIsNone(snapshot.object('mars_barycenter'))
 
 
 class TemporalPhysicsHTTPTests(unittest.TestCase):

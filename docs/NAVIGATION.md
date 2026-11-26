@@ -46,4 +46,4 @@ GPU roundoff≤max(1e−6render units, |value|×1e−7); rebase≤0.05CSSpx.
 Camera/apply/LOD p95, max≤1/8, 16/50, 1/8ms. Camera исключает перепроекцию;
 apply включает decode/slots/transforms/rebase. CPU submission не GPU fence/fps;
 resource cycles не исключают все JS/driver утечки.
-Команды — [tests/README](../tests/README.md), результаты — [HISTORY](HISTORY.md).
+Команды — [tests/README](../tests/README.md), результаты — [TEST_COVERAGE](TEST_COVERAGE.md).

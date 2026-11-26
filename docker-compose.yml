@@ -6,6 +6,7 @@ services:
     restart: unless-stopped
     environment:
       ASTROVERSE_CATALOG_MODE: ${ASTROVERSE_CATALOG_MODE:-offline}
+      ASTROVERSE_REAL_TEMPORAL_PATH: ${ASTROVERSE_REAL_TEMPORAL_PATH:-}
       ASTROVERSE_SECTOR_PATH: ${ASTROVERSE_SECTOR_PATH:-}
       ASTROVERSE_CATALOG_PATH: ${ASTROVERSE_CATALOG_PATH:-}
       ASTROVERSE_CORS_ORIGINS: ${ASTROVERSE_CORS_ORIGINS:-}
@@ -21,6 +22,9 @@ services:
   frontend:
     build:
       context: ./frontend
+    environment:
+      ASTROVERSE_TEXTURE_ORIGIN: ${ASTROVERSE_TEXTURE_ORIGIN:-}
+      ASTROVERSE_TEXTURE_ALLOW_HTTP: ${ASTROVERSE_TEXTURE_ALLOW_HTTP:-}
     ports:
       # По умолчанию доступно всем устройствам в локальной сети.
       # Только localhost: ASTROVERSE_BIND=127.0.0.1 docker compose up

@@ -86,6 +86,105 @@ describe('physical scene lifetime', () => {
     const view=render(<PhysicalScene frame={null} onError={onError} sceneRef={sceneRef}/>);
     expect(onError).toHaveBeenCalledWith('no WebGL','initialization');view.unmount(); stages.fail=false;
   });
+
+  it('fits the physical radius in the narrower camera axis and takes a sunlit approach once per focus', () => {
+    vi.stubGlobal('requestAnimationFrame', vi.fn(() => 42));
+    vi.stubGlobal('cancelAnimationFrame', vi.fn());
+    const sceneRef = { current: null }, onError = vi.fn();
+    const eastSun = [frame.objects[0].position[0] + 1e8, 0, 0];
+    const bodyModels = new Map([['earth', { size: { mean_radius_km: 6371 } }]]);
+    const props = { frame: { ...frame, sunPositionKm: eastSun }, bodyModels, centerId: 'earth', onError, sceneRef };
+    const view = render(<PhysicalScene {...props} />);
+    const { camera, layer, renderer } = sceneRef.current;
+    const radius = 6371 / 100000;
+    const projectedFraction = camera.projectionMatrix.elements[5] * radius
+      / Math.sqrt(camera.position.lengthSq() - radius ** 2);
+    expect(projectedFraction).toBeCloseTo(0.62);
+    expect(camera.position.clone().normalize().x).toBeCloseTo(Math.cos(Math.PI / 6));
+    const orbitEye = camera.position.clone().multiplyScalar(2);
+    camera.position.copy(orbitEye);
+    fireEvent.wheel(view.container.querySelector('.viewport'));
+    view.rerender(<PhysicalScene {...props} frame={{ ...frame, jd_tdb: frame.jd_tdb + 1, sunPositionKm: [0, 1e8, 0] }} />);
+    expect(camera.position.toArray()).toEqual(orbitEye.toArray());
+    expect(layer.inspect().rows.map(row => row.position)).toEqual(frame.objects.map(row => row.position));
+    expect(sceneRef.current.renderer).toBe(renderer);
+    view.unmount();
+  });
+
+  it('keeps the last ordinary view during idle RAFs and redraws mutations, resize and restored context', () => {
+    let next;
+    vi.stubGlobal('requestAnimationFrame', vi.fn(callback => { next = callback; return 42; }));
+    vi.stubGlobal('cancelAnimationFrame', vi.fn());
+    const sceneRef = { current: null }, onError = vi.fn(), onPresented = vi.fn();
+    const props = { frame, centerId: 'earth', onError, sceneRef, onPresented };
+    const view = render(<PhysicalScene {...props} />);
+    const state = sceneRef.current;
+    const raf = () => act(() => next(performance.now()));
+    raf();
+    expect(onPresented).toHaveBeenLastCalledWith(frame);
+    const initial = state.drawnFrames;
+    state.camera.position.x += Number.EPSILON;
+    raf();
+    raf();
+    expect(state.drawnFrames).toBe(initial);
+    expect(state.frames).toBeGreaterThan(state.drawnFrames);
+
+    state.camera.position.x += 1e-6;
+    raf();
+    expect(state.drawnFrames).toBe(initial + 1);
+    act(() => window.dispatchEvent(new Event('resize')));
+    raf();
+    expect(state.drawnFrames).toBe(initial + 2);
+
+    const canvas = state.renderer.domElement;
+    canvas.dispatchEvent(new Event('webglcontextlost'));
+    const moved = { ...frame, jd_tdb: frame.jd_tdb + 1, evaluated_at: '2026-11-07T00:00:00Z' };
+    view.rerender(<PhysicalScene {...props} frame={moved} />);
+    raf();
+    expect(state.drawnFrames).toBe(initial + 2);
+    expect(onPresented).toHaveBeenLastCalledWith(frame);
+    canvas.dispatchEvent(new Event('webglcontextrestored'));
+    raf();
+    expect(state.drawnFrames).toBe(initial + 3);
+    expect(onPresented).toHaveBeenLastCalledWith(moved);
+
+    view.rerender(<PhysicalScene {...props} frame={{ ...moved, synthetic: true }} />);
+    raf();
+    raf();
+    expect(state.drawnFrames).toBe(initial + 5);
+    expect(state.renderer.render).toHaveBeenCalledTimes(state.drawnFrames);
+    view.unmount();
+  });
+
+  it('redraws an unchanged ordinary view when a verified texture finishes decoding', async () => {
+    let next, finishDecode;
+    vi.stubGlobal('requestAnimationFrame', vi.fn(callback => { next = callback; return 42; }));
+    vi.stubGlobal('cancelAnimationFrame', vi.fn());
+    vi.stubGlobal('crypto', { subtle: { digest: async () => new Uint8Array(32) } });
+    const jpegHeader = new Uint8Array([0xff, 0xd8, 0xff, 0xc0, 0, 8, 8, 0, 2, 0, 4, 1]);
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(jpegHeader)));
+    vi.stubGlobal('createImageBitmap', vi.fn(() => new Promise(resolve => { finishDecode = resolve; })));
+    const sceneRef = { current: null }, onError = vi.fn();
+    const surface = { url: '/planet-textures/earth.jpg', sha256: '0'.repeat(64), width: 4, height: 2 };
+    const bodyModels = new Map([['earth', { size: { mean_radius_km: 6371 }, surface }]]);
+    const view = render(<PhysicalScene {...{ frame, bodyModels, centerId: 'earth', onError, sceneRef }} />);
+    const state = sceneRef.current;
+    const raf = () => act(() => next(performance.now()));
+    raf();
+    await waitFor(() => expect(finishDecode).toBeTypeOf('function'));
+    const initial = state.drawnFrames;
+    raf();
+    expect(state.drawnFrames).toBe(initial);
+    const bitmap = { width: 4, height: 2, close: vi.fn() };
+    await act(async () => finishDecode(bitmap));
+    raf();
+    expect(state.drawnFrames).toBe(initial + 1);
+    const mesh = state.scene.getObjectByName('physical-body:earth');
+    expect(mesh.material.uniforms.surface.value.image).toBe(bitmap);
+    raf();
+    expect(state.drawnFrames).toBe(initial + 1);
+    view.unmount();
+  });
 });
 
 it('loads only a returned verified sector and evicts it in an empty camera neighborhood', async () => {
@@ -101,6 +200,30 @@ it('loads only a returned verified sector and evicts it in an empty camera neigh
   expect(hook.result.current.frame).toBe(null);
   await waitFor(()=>expect(hook.result.current.frame?.objects).toHaveLength(0));
   expect(fetcher).toHaveBeenCalledTimes(3);hook.unmount();
+});
+
+it('holds a whole solar frame across camera admission without retaining it across an explicit date', async () => {
+  const near = {offset:[0,0,0],radius:2e6};
+  const farther = {offset:[0,0,500000],radius:2e6};
+  const manifest = {...frame,objects:[],sectors:[{id:frame.sector,revision:frame.revision}]};
+  let discover;
+  const fetcher = vi.fn().mockResolvedValueOnce(reply(manifest)).mockResolvedValueOnce(reply(frame))
+    .mockImplementationOnce(()=>new Promise(resolve=>{discover=resolve;}))
+    .mockImplementation(()=>new Promise(()=>{}));
+  vi.stubGlobal('fetch',fetcher);
+  const hook = renderHook(({area,date})=>useVerifiedFrame(new Date(date),area,'earth',{profile:'solar-verified'}),
+    {initialProps:{area:near,date:at}});
+  await waitFor(()=>expect(hook.result.current.frame?.objects).toHaveLength(2));
+  const before = hook.result.current.frame;
+  hook.rerender({area:farther,date:at});
+  await waitFor(()=>expect(discover).toBeTypeOf('function'));
+  expect(hook.result.current.frame).toBe(before);
+  expect(hook.result.current.metrics.residentObjects).toBe(2);
+  expect(fetcher.mock.calls[2][0]).toContain('include_sun=true');
+  await act(async()=>discover(reply({...manifest,sectors:[]})));
+  await waitFor(()=>expect(hook.result.current.frame?.objects).toHaveLength(0));
+  hook.rerender({area:farther,date:'2026-11-06T00:00:01Z'});
+  expect(hook.result.current.frame).toBe(null);
 });
 
 it('publishes camera neighborhood changes without rebuilding the renderer', () => {

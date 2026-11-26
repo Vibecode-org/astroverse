@@ -1,4 +1,4 @@
-FROM python:3.12-slim AS runtime
+FROM python:3.12-slim AS service
 
 WORKDIR /app
 ENV PYTHONDONTWRITEBYTECODE=1
@@ -11,17 +11,28 @@ COPY backend /app/backend
 # Explicit runtime inputs: catalog fixtures and tests never enter this image.
 COPY data/*.py /app/data/
 COPY data/catalog_config.json /app/data/catalog_config.json
-COPY data/ephemeris/de440s.bsp /app/data/ephemeris/de440s.bsp
-COPY data/bootstrap/catalog.sqlite data/bootstrap/catalog.sqlite.manifest.json data/bootstrap/catalog.sqlite.sha256 data/bootstrap/release.json /app/data/bootstrap/
-# Verify the delivered publication, independently of its former JSON source.
-RUN python -m data.bootstrap_catalog verify /app/data/bootstrap/catalog.sqlite \
-    && mkdir -p /app/data/runtime \
+RUN mkdir -p /app/data/runtime \
     && useradd --create-home --uid 10001 astroverse \
     && chown astroverse:astroverse /app/data/runtime
-USER astroverse
 
 WORKDIR /app/backend
 EXPOSE 8000
 
 ENTRYPOINT ["python", "/app/backend/entrypoint.py"]
 CMD ["uvicorn", "app:app", "--host", "0.0.0.0", "--port", "8000"]
+
+FROM service AS remote
+USER astroverse
+
+FROM service AS runtime
+COPY data/ephemeris/*.bsp data/ephemeris/solar-registry.sqlite /app/data/ephemeris/
+COPY data/bootstrap/catalog.sqlite data/bootstrap/catalog.sqlite.manifest.json data/bootstrap/catalog.sqlite.sha256 data/bootstrap/release.json /app/data/bootstrap/
+COPY data/visual/solar-visuals.sqlite /app/data/visual/
+COPY data/stellar/bright-stars.sqlite /app/data/stellar/
+# Verify the pinned local/offline delivery artifacts during the build.
+WORKDIR /app
+RUN python -m data.bootstrap_catalog verify /app/data/bootstrap/catalog.sqlite \
+    && python -m data.solar_visuals verify \
+    && python -m data.stellar_catalog verify
+WORKDIR /app/backend
+USER astroverse

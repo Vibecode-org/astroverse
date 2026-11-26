@@ -21,11 +21,12 @@ window.fetch=async(...args)=>{
  if(!url.pathname.startsWith('/api/positions/v1/'))return response;
  const isManifest=url.pathname.endsWith('/nearby'),isSector=url.pathname.includes('/sectors/');
  if(!isManifest&&!isSector)return response;
- window.__recoveryTrace.push({kind:isManifest?'manifest':'sector',status:response.status,pin:url.searchParams.get('revision')});
+ const event={kind:isManifest?'manifest':'sector',status:response.status,pin:url.searchParams.get('revision'),path:url.pathname};
+ window.__recoveryTrace.push(event);
  if(!response.ok)return response;
  const body=await response.clone().json();let changed=false;
  if(isManifest){
-  window.__recoveryManifests++;
+  window.__recoveryManifests++;event.candidates=body.sectors.map(sector=>sector.id);
   if(window.__recoveryMode==='repeat'||(window.__recoveryMode==='once'&&window.__recoveryManifests===1)){
    body.revision='audit-previous-'+body.revision;body.coordinates.revision=body.revision;
    body.sectors.forEach(sector=>sector.revision=body.revision);changed=true;
@@ -68,11 +69,17 @@ def run(catalog):
         raced=trace();report['race']=raced
         assert sum(e['kind']=='manifest' for e in raced)==2,raced
         sectors=[e for e in raced if e['kind']=='sector']
-        assert [e['status'] for e in sectors]==[409,200] and all(e['pin'] for e in sectors),raced
+        admitted=[e['candidates'] for e in raced if e['kind']=='manifest']
+        assert 1<=sum(e['status']==409 for e in sectors)<=len(admitted[0]),raced
+        assert sum(e['status']==200 for e in sectors)==len(admitted[1]),raced
+        assert all(e['pin'] and e['status'] in (200,409) for e in sectors),raced
         passed('revision race: pinned 409 restarts discovery once and recovers')
         advance('repeat');mcp.wait("document.querySelector('[role=alert]')?.textContent.includes('Ревизия')")
         repeated=trace();report['repeat']=repeated
-        assert len(repeated)==4 and sum(e['status']==409 for e in repeated)==2,repeated
+        manifests=[e for e in repeated if e['kind']=='manifest']
+        rejected=[e for e in repeated if e['kind']=='sector']
+        assert len(manifests)==2 and 2<=len(rejected)<=sum(len(e['candidates']) for e in manifests),repeated
+        assert all(e['status']==409 and e['pin'] for e in rejected),repeated
         assert mcp.evaluate(PROBE)['rows']==[]
         passed('repeated conflict: bounded retry, visible error and no stale positions')
         advance('off');mcp.wait(READY)

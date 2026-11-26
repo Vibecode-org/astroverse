@@ -1,15 +1,17 @@
 """Offline, geometric body centers. No apparent/observer or render coordinates."""
 
 from datetime import datetime, timezone
+from copy import deepcopy
 import hashlib
 import math
 from pathlib import Path
 from itertools import islice
 
+from data.asset_paths import ASSET_ROOT
 from data.source_registry import REGISTRY, KERNEL_SHA256, MODEL
 from data.physical_hierarchy import attach_hierarchy, REVISION as HIERARCHY_REVISION, VERSION as HIERARCHY_VERSION
 
-KERNEL_PATH = Path(__file__).parent / 'ephemeris' / 'de440s.bsp'
+KERNEL_PATH = ASSET_ROOT / MODEL['asset']
 # Keep existing response order; use body-center segments 199/299, never 1/2.
 TARGETS = REGISTRY.targets  # compatibility view, never an independent membership list
 # Deliberately narrower than the kernel. UTC is bounded by confirmed leap data.
@@ -41,7 +43,7 @@ def contract(registry=REGISTRY):
         'supported_ids_total': len(registry.targets),
         'capabilities_url': '/api/sources/v1/objects',
         'hierarchy_version': HIERARCHY_VERSION,
-        'membership': 'solar:verified; all supported centers evaluated at requested time; no static root extrapolation',
+        'membership': 'solar:verified aggregate; requested-time evaluation of selected body centers',
     }
 
     first_id = next(iter(registry.targets), None)
@@ -50,6 +52,14 @@ def contract(registry=REGISTRY):
     result['kernel_sha256'] = model['sha256']
     if model['solver'] != 'skyfield-bsp':
         result['validation'] = None
+    if any(row.get('chain') and row['model_id'] != model['id']
+           for row in (registry.object(oid) for oid in registry.targets)):
+        result.update(source='NASA/JPL DE440s and planetary satellite SPKs',
+                      source_url='https://ssd.jpl.nasa.gov/sats/ephem/',
+                      kernel_sha256_scope='de440s_base',
+                      validation={'reference': 'JPL Horizons and CSPICE on checksum-pinned chains',
+                                  'meaning': 'Numerical regression, independent of absolute uncertainty'},
+                      membership='solar:verified includes the five original centers; nearby discovers additional sectors')
     result['revision'] = 'positions1-' + registry.revision + '-' + HIERARCHY_REVISION
     return result
 
@@ -78,9 +88,20 @@ class Ephemeris:
         self.registry = registry
         self.revision = 'positions1-' + registry.revision + '-' + HIERARCHY_REVISION
         self.model = registry.model(registry.object(next(iter(registry.targets)))['model_id']) if registry.targets else MODEL
+        self.coordinates = contract(registry)
+        self.extra_kernels, self.extra_chains = {}, {}
+        self.model_ids = {}
+        self.extra_sources = {}
         for oid in registry.targets:
-            model = registry.model(registry.object(oid)['model_id'])
-            if any(model[key] != self.model[key] for key in ('solver', 'sha256', 'reference_system', 'origin', 'unit', 'utc_interval', 'tdb_jd_interval')):
+            row = registry.object(oid)
+            model = registry.model(row['model_id'])
+            self.model_ids[oid] = row['model_id']
+            if any(model[key] != self.model[key] for key in
+                   ('reference_system', 'origin', 'unit', 'time_scale', 'utc_interval', 'tdb_jd_interval')):
+                raise ValueError('incompatible models in one physical sector')
+            if model['solver'] == 'jpl-spk-chain' and provider is None:
+                self.extra_sources[oid] = (row, model)
+            elif any(model[key] != self.model[key] for key in ('solver', 'sha256')):
                 raise ValueError('incompatible models in one physical sector')
         if provider is not None:
             self.kernel, self.timescale = provider.kernel, provider.timescale
@@ -96,7 +117,27 @@ class Ephemeris:
         self.kernel = load_file(str(path))
         self.timescale = Loader(str(path.parent)).timescale(builtin=True)
 
+    def _load_chain(self, oid):
+        from data.spk_provider import SPKKernel
+        row, model = self.extra_sources[oid]
+        asset = ASSET_ROOT / model['asset']
+        try:
+            key = (asset, model['sha256'])
+            if key not in self.extra_kernels:
+                self.extra_kernels[key] = SPKKernel(*key)
+            kernel = self.extra_kernels[key]
+            chain = kernel.chain(row['chain'], TDB_START, TDB_STOP)
+            if chain[-1][1] != row['target']:
+                raise ValueError('SPK chain targets a different center')
+        except (ValueError, KeyError) as exc:
+            raise OSError(f'pinned SPK unavailable for {oid}') from exc
+        extra = self.extra_chains[oid] = (kernel, chain)
+        return extra
+
     def close(self):
+        for kernel in self.extra_kernels.values():
+            kernel.close()
+        self.extra_kernels.clear()
         self.kernel.close()
 
     def evaluate(self, *, at=None, jd_tdb=None, ids=None):
@@ -111,13 +152,18 @@ class Ephemeris:
                 raise ValueError('TDB Julian date outside supported interval')
             t = self.timescale.tdb_jd(jd_tdb)
             evaluated_at = None
-        rows = []
+        rows, link_cache = [], {}
         for oid in self.registry.targets if ids is None else ids:
-            row = self.registry.object(oid)
-            target = row['target'] if row else None
-            vector = self.kernel[target].at(t).position.km.tolist() if target is not None else None
+            target = self.registry.targets.get(oid)
+            if oid in self.extra_sources:
+                kernel, chain = self.extra_chains.get(oid) or self._load_chain(oid)
+                vector = kernel.position_km(chain, t, link_cache)
+            else:
+                vector = self.kernel[target].at(t).position.km.tolist() if target is not None else None
             rows.append({'id': oid, 'target': target, 'status': 'computed' if target is not None else 'unknown',
                          'position': vector, 'reason': None if target is not None else 'no_verified_ephemeris'})
-        return attach_hierarchy({'version': 'positions/1', 'revision': self.revision, 'registry_revision': self.registry.revision, 'coordinates': contract(self.registry),
+            if self.extra_sources and target is not None:
+                rows[-1]['model_id'] = self.model_ids[oid]
+        return attach_hierarchy({'version': 'positions/1', 'revision': self.revision, 'registry_revision': self.registry.revision, 'coordinates': deepcopy(self.coordinates),
                 'evaluated_at': evaluated_at, 'input_time_scale': 'UTC' if at is not None else 'TDB',
                 'jd_tdb': float(t.tdb), 'sector': 'solar:verified', 'objects': rows})

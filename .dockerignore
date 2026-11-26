@@ -23,6 +23,7 @@ data/runtime/
 # Local notes/configuration and generated test output are not image inputs.
 .agent
 .env
+.env.textures
 **/coverage
 **/.pytest_cache
 docs

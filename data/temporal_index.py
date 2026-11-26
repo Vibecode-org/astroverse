@@ -1,6 +1,6 @@
 """Immutable requested-time candidate publications, separate from snapshot catalogs.
 
-Real support is deliberately nonselective: one unconditional five-center sector.
+Real DE440s publications select separately indexed body-center envelopes.
 Synthetic affine swept envelopes are conservative candidates, never observations.
 """
 from contextlib import closing, contextmanager
@@ -21,6 +21,7 @@ from data.publication import publication_lock, fsync_directory
 MAX_SECTORS = 16
 MAX_MEMBERS = 128
 MAX_BYTES = 256 * 1024
+REAL_PROFILES = frozenset(('real-five', 'real-solar'))
 EPOCH_JD = 2461041.5
 SCHEMA = '''
 PRAGMA journal_mode=DELETE;
@@ -66,21 +67,33 @@ def synthetic_record(n):
             (sector % 3 - 1) * 10 if known else None, 0 if known else None)
 
 
-def _publish(path, metadata, fill, metrics=None):
+def _publish(path, metadata, fill, metrics=None, *, schema=SCHEMA, validate=None,
+             only_missing=False, expected_profile=None):
     started = time.perf_counter()
     metrics = {} if metrics is None else metrics
     path = Path(path).resolve()
     path.parent.mkdir(parents=True, exist_ok=True)
     with publication_lock(path):
+        if expected_profile and path.exists():
+            # Never replace a catalog, synthetic fixture or incompatible DB.
+            previous = TemporalIndex(path, expected_profile=expected_profile)
+            if only_missing:
+                with previous.snapshot() as snapshot:
+                    validate(snapshot.db, snapshot.metadata)
+                return previous
         fd, temporary = tempfile.mkstemp(prefix=path.name + '.', suffix='.tmp', dir=path.parent)
         os.close(fd)
         try:
             with closing(sqlite3.connect(temporary)) as db:
-                db.executescript(SCHEMA)
+                db.executescript(schema)
                 fill_started = time.perf_counter()
                 fill(db)
                 db.executemany('INSERT INTO metadata VALUES (?,?)',
                                ((key, json.dumps(value, separators=(',', ':'), allow_nan=False)) for key, value in metadata.items()))
+                if validate is not None:
+                    validation_started = time.perf_counter()
+                    validate(db, metadata)
+                    metrics['semantic_validation_seconds'] = time.perf_counter() - validation_started
                 db.commit()
                 metrics['fill_seconds'] = time.perf_counter()-fill_started
                 integrity_started = time.perf_counter()
@@ -96,7 +109,7 @@ def _publish(path, metadata, fill, metrics=None):
         finally:
             if os.path.exists(temporary):
                 os.unlink(temporary)
-    result = TemporalIndex(path)
+    result = TemporalIndex(path, expected_profile=expected_profile)
     metrics['total_seconds'] = time.perf_counter()-started
     return result
 
@@ -145,15 +158,21 @@ def build_synthetic(path, count, *, bucket_days=365, metrics=None):
 
 
 def ensure_real(path=None, registry=REGISTRY):
+    if registry.revision == REGISTRY.revision:
+        from data.real_temporal import ensure_real_file
+        return ensure_real_file(path)
+    # Injected test providers have their own registry/solver with no DE440s
+    # coefficient bounds. They retain the explicit aggregate sector.
     revision = contract(registry)['revision']
-    path = Path(path) if path else Path(tempfile.gettempdir()) / ('astroverse-temporal-real-' + registry.revision + '.sqlite')
+    path = Path(path) if path else Path(tempfile.gettempdir()) / ('astroverse-provider-aggregate-' + registry.revision + '.sqlite')
+    expected = 'registry-aggregate'
     if path.exists():
-        index = TemporalIndex(path)
-        if index.metadata['revision'] != revision or index.metadata['profile'] != 'real-five':
-            raise ValueError('incompatible real temporal publication')
+        index = TemporalIndex(path, expected_profile=expected)
+        if index.metadata['revision'] != revision:
+            raise ValueError('incompatible provider registry')
         return index
-    metadata = {'schema': 1, 'profile': 'real-five', 'count': len(registry.targets),
-                'revision': revision, 'temporal_revision': 'temporal-real1-' + registry.revision,
+    metadata = {'schema': 1, 'profile': expected, 'count': len(registry.targets),
+                'revision': revision, 'temporal_revision': 'temporal-provider-' + registry.revision,
                 'registry_revision': registry.revision, 'coordinates': contract(registry),
                 'interval': MODEL['tdb_jd_interval']}
     def fill(db):
@@ -161,11 +180,12 @@ def ensure_real(path=None, registry=REGISTRY):
         db.executemany('INSERT INTO bodies VALUES (?,?,?,?,?,?,?,?,?)',
                        ((oid, n, 'solar:verified', None, None, None, None, None, None)
                         for n, oid in enumerate(registry.targets)))
-    return _publish(path, metadata, fill)
+    return _publish(path, metadata, fill, expected_profile=expected)
 
 
 class TemporalIndex:
-    def __init__(self, path):
+    def __init__(self, path, *, expected_profile=None):
+        self.expected_profile = expected_profile
         self.path = Path(path).resolve()
         with self.snapshot() as snapshot:
             self.metadata = snapshot.metadata
@@ -174,10 +194,16 @@ class TemporalIndex:
     def snapshot(self):
         with closing(sqlite3.connect(self.path.as_uri() + '?mode=ro', uri=True)) as db:
             db.row_factory = sqlite3.Row
+            # Also bound individual cells before sqlite materializes malformed
+            # metadata, bucket payloads or member ids into Python memory.
+            db.setlimit(sqlite3.SQLITE_LIMIT_LENGTH, MAX_BYTES)
             db.execute('PRAGMA query_only=ON')
             db.execute('PRAGMA cache_size=-2048')
             db.execute('BEGIN')
-            yield TemporalSnapshot(db)
+            snapshot = TemporalSnapshot(db)
+            if self.expected_profile and snapshot.metadata['profile'] != self.expected_profile:
+                raise ValueError('incompatible selected temporal publication')
+            yield snapshot
 
 
 class TemporalSnapshot:
@@ -187,7 +213,11 @@ class TemporalSnapshot:
         if len(rows) > 32:
             raise ValueError('temporal metadata budget exceeded')
         self.metadata = {row[0]: json.loads(row[1]) for row in rows}
-        if self.metadata.get('schema') != 1 or self.metadata.get('profile') not in ('real-five', 'synthetic-affine'):
+        if self.metadata.get('profile') in REAL_PROFILES:
+            from data.real_temporal import validate_header
+            validate_header(db, self.metadata)
+            return
+        if self.metadata.get('schema') != 1 or self.metadata.get('profile') not in ('registry-aggregate', 'synthetic-affine'):
             raise ValueError('incompatible temporal publication')
         metadata = self.metadata
         lower, upper = metadata['interval']
@@ -210,7 +240,10 @@ class TemporalSnapshot:
         start, stop = self.metadata['interval']
         if not start <= jd < stop:
             raise ValueError('outside temporal interval')
-        if self.metadata['profile'] == 'real-five':
+        if self.metadata['profile'] in REAL_PROFILES:
+            from data.real_temporal import candidates
+            return candidates(self.db, self.metadata, center, radius, jd)
+        if self.metadata['profile'] == 'registry-aggregate':
             return [{'id': 'solar:verified', 'object_count': self.metadata['count']}]
         bucket = math.floor((jd - start) / self.metadata['bucket_days'])
         x, y, z = center
@@ -226,6 +259,10 @@ class TemporalSnapshot:
         return [{'id': row[0], 'object_count': row[1]} for row in rows]
 
     def members(self, sid):
+        if self.metadata['profile'] in REAL_PROFILES and sid == 'solar:verified':
+            return self.db.execute(
+                "SELECT * FROM bodies WHERE id IN ('sun','earth','moon','mercury','venus') ORDER BY n"
+            ).fetchall()
         info = self.db.execute('SELECT object_count FROM sectors WHERE id=?', (sid,)).fetchone()
         if info is None:
             return None

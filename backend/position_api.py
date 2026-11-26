@@ -51,6 +51,7 @@ def install_position_api(app, etag_matches, registry=REGISTRY, engine_factory=No
     async def lifespan(app):
         nonlocal engine
         try:
+            await asyncio.to_thread(get_index)
             yield
         finally:
             await asyncio.to_thread(work.close)
@@ -67,26 +68,26 @@ def install_position_api(app, etag_matches, registry=REGISTRY, engine_factory=No
                 revision: str | None = Query(None, max_length=64)):
         try:
             with get_index().snapshot() as snapshot:
-                if snapshot.metadata['profile'] == 'synthetic-affine':
-                    current = snapshot.metadata['registry_revision']
-                    if revision is not None and revision != current:
-                        raise HTTPException(409, 'Registry changed; restart paging')
+                profile = snapshot.metadata['profile']
+                current = snapshot.metadata['registry_revision']
+                if revision is not None and revision != current:
+                    raise HTTPException(409, 'Registry changed; restart paging')
+                if profile == 'synthetic-affine':
                     rows = snapshot.db.execute('SELECT id,n FROM bodies WHERE n>=? AND instr(id,?)>0 ORDER BY n LIMIT ?', (offset,q,limit+1)).fetchall()
                     result = {'version':'sources/1', 'revision':current, 'synthetic':True,
                               'objects':[{'id':row['id'], 'name':row['id'], 'kind':'star', 'color':'#66bbff', 'model_id':'synthetic-affine'} for row in rows[:limit]],
                               'models':[{'id':'synthetic-affine', 'source':'SYNTHETIC affine lattice; no measured astronomy'}],
                               'total':snapshot.metadata['count'], 'next_offset':rows[limit-1]['n']+1 if len(rows)>limit else None}
-                    payload = json.dumps(result,separators=(',',':'),allow_nan=False).encode()
-                    etag = '"'+hashlib.sha256(payload).hexdigest()+'"'
-                    headers = {'ETag':etag,'Cache-Control':'public, max-age=0, must-revalidate'}
-                    return Response(status_code=304,headers=headers) if etag_matches(request.headers.get('if-none-match'),etag) else Response(payload,media_type='application/json',headers=headers)
+                elif profile == 'real-solar':
+                    from data.real_temporal import source_page
+                    result = source_page(snapshot.db, snapshot.metadata, offset, limit, q)
+                else:
+                    result = registry.page(offset, limit, q)
         except HTTPException:
             raise
         except (OSError, ValueError, KeyError, TypeError, sqlite3.Error) as exc:
             raise HTTPException(503, 'Temporal publication unavailable', headers={'Cache-Control':'no-store'}) from exc
-        if revision is not None and revision != registry.revision:
-            raise HTTPException(409, 'Registry changed; restart paging')
-        payload = json.dumps(registry.page(offset, limit, q), separators=(',', ':'), allow_nan=False).encode()
+        payload = json.dumps(result, separators=(',', ':'), allow_nan=False).encode()
         if len(payload) > 256 * 1024:
             raise HTTPException(413, 'Registry page exceeds byte limit')
         etag = '"' + hashlib.sha256(payload).hexdigest() + '"'
@@ -140,6 +141,8 @@ def install_position_api(app, etag_matches, registry=REGISTRY, engine_factory=No
                     cache.put(key, payload)
             except (ValueError, OverflowError) as exc:
                 raise HTTPException(422, detail={'code': 'unsupported_simulation_time', 'message': str(exc)}) from exc
+            except OSError as exc:
+                raise HTTPException(503, 'Verified ephemeris unavailable', headers={'Cache-Control': 'no-store'}) from exc
         finally:
             lock.release()
         check()

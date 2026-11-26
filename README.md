@@ -1,7 +1,11 @@
 # Astroverse
 
-Браузерный 3D-планетарий: React + Three.js, FastAPI, Docker. Цель — все известные
+Браузерный 3D-планетарий на React + Three.js, FastAPI и Docker. Цель — все известные
 на дату обновления тела с проверяемыми источниками; неизвестная физика — null.
+
+Установите Git LFS и выполните `git lfs install` перед клонированием. В уже
+клонированном репозитории выполните `git lfs pull` после обновления ветки.
+Солнечные SPK скачиваются при получении репозитория, Docker затем читает их локально.
 
 ```bash
 docker compose up --build -d    # http://localhost:5173
@@ -14,15 +18,21 @@ docker compose up --build -d    # http://localhost:5173
 
 ## Что работает
 
-- `/`: пять центров Sun/Earth/Moon/Mercury/Venus, offline DE440s, ICRF/SSB/km/TDB,
-  UTC [2000-01-01,2027-06-28), положения выбранной даты и UTC принятого кадра.
+- `/`: Солнце, восемь планет и 454 естественных спутника на выбранную дату и в Now.
+  Закреплённые JPL SPK работают офлайн, ICRF/SSB/km/TDB, UTC [2000-01-01,2027-06-28).
 - 3471 справочная карточка, поиск, bounded sectors; карточка не подтверждает положение.
-- 6DoF, линейный floating origin, L0/L1, picking/refocus. `/?scene=legacy` —
+- 6DoF, линейный floating origin, угловой LOD и фокус по физическому радиусу.
+  Карты штатной сцены читаются из отдельного контейнера RustFS или внешнего HTTPS-хранилища.
+  [Визуальные модели и развёртывание](docs/PLANET_VISUALS.md). `/?scene=legacy` —
   прежняя иллюстративная сцена. Synthetic S-100k проверен отдельно; аппаратные
-  60+fps, реальный S-100k, поверхности и массовый physical streaming открыты.
+  60+fps для S-100k, реальные S-100k, рельеф и массовый physical streaming открыты.
+- Отдельный слой неба из 12 192 звёзд USNO GNC. [Астрометрия и фотометрия](docs/STELLAR_SKY.md)
 - Startup открывает SQLite из volume; чистая установка копирует pinned bootstrap.
   Build/startup не требуют seed JSON/скачивания научных данных.
   Patches переживают обновления; backup/restore и ограничения — [STARTUP](docs/STARTUP.md).
+
+В перечне на дату сверки 465 тел. У Дафниса и `S/2009 S 1` есть пробелы
+в подтверждённых эфемеридах для действующего интервала. [ROADMAP](ROADMAP.md)
 
 ## Управление и разработка
 
@@ -53,4 +63,4 @@ Runtime SQLite проверяется offline; uncached images/packages треб
 |[SECTORS](docs/SECTORS.md),[BINARY_CATALOG](docs/BINARY_CATALOG.md)|Storage и API|
 |[HIERARCHY](docs/HIERARCHY.md),[NAVIGATION](docs/NAVIGATION.md),[PHYSICAL_LOD](docs/PHYSICAL_LOD.md),[S100K](docs/S100K.md)|Координаты и сцена|
 |[tests/README](tests/README.md),[TEST_COVERAGE](docs/TEST_COVERAGE.md)|Команды и результаты|
-|[AGENTS](AGENTS.md),[HISTORY](docs/HISTORY.md)|Владельцы/правила и краткая история|
+|[AGENTS](AGENTS.md)|Владельцы и правила работы|

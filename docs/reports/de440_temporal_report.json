@@ -1,0 +1,1286 @@
+{
+  "version": "de440-real-temporal/1",
+  "date": "2026-11-18",
+  "baseline_commit": "85f7ce136863bb963da6f2ed3ddc666dc556d8aa",
+  "contract": {
+    "schema": 2,
+    "algorithm": "de440s-spk2-clenshaw-interval/1",
+    "centers": {
+      "sun": 10,
+      "earth": 399,
+      "moon": 301,
+      "mercury": 199,
+      "venus": 299
+    },
+    "frame": "ICRF",
+    "origin": "SSB",
+    "unit": "km",
+    "scale": "TDB",
+    "tdb_jd_interval": [
+      2451544.5,
+      2462502.5
+    ],
+    "utc_interval": [
+      "2000-01-01T00:00:00Z",
+      "2027-06-28T00:00:00Z"
+    ],
+    "end": "exclusive",
+    "bucket_days": 8,
+    "proof": "Outward Clenshaw interval recurrence over full records, guard for split/scalar JD, chain sum in Skyfield units and order. Query cube intersects the binary64 boxes inclusively.",
+    "query": "One SQLite primary key row containing 5 boxes; payload and proof bind bucket to temporal revision.",
+    "lifecycle": "Offline bootstrap if default index is absent, existing index and BSP verified at startup, atomic fsync/replace, old reader is coherent, pin conflict on next publication.",
+    "requested_time": "Solar per-center sectors use direct existing solver; solar:verified remains the explicit five-center read.",
+    "revisions": {
+      "revision": "positions1-4668aefc5b760cde74a56a0b35c48471eb2c1cbcd50ab185d0b2227eae3afae0-hierarchy1-ssb1",
+      "registry_revision": "4668aefc5b760cde74a56a0b35c48471eb2c1cbcd50ab185d0b2227eae3afae0",
+      "temporal_revision": "temporal-de440s-8c4ca80e50985166b78d1028b353bddc330a37000e6bea549ab1d126db388350",
+      "bounds_root": "9e0c88125130e383e9f9e865846eacd4dd7dfa80e450d009162ef869296e0cc9"
+    }
+  },
+  "budgets": {
+    "selection_p95_ms": 100,
+    "selection_p99_ms": 250,
+    "positions_p95_ms": 250,
+    "positions_p99_ms": 500,
+    "accepted_p95_ms": 500,
+    "accepted_p99_ms": 1500,
+    "backend_peak_mib": 512,
+    "late_growth_mib": 32,
+    "sectors": 16,
+    "members": 2048,
+    "sector_members": 128,
+    "response_bytes": 262144,
+    "render_callback_cpu_p95_ms": 16.8,
+    "position_workers": 4,
+    "position_executor_backlog": 0,
+    "position_deadline_s": 8,
+    "frontend_max_queue": 128,
+    "frontend_max_resident_and_pending_objects": 4096
+  },
+  "environment": {
+    "cpu": "Apple M1 Pro",
+    "host_ram_gib": 16,
+    "os": "macOS 26.3 (25D125)",
+    "container": "Linux aarch64 docker-linuxkit 7.0.14",
+    "container_cpu_set": "0-9",
+    "container_cpu_quota": "max 100000",
+    "container_memory_limit": "max",
+    "vm_mem_total_kib": 16353344,
+    "python": "3.12.16",
+    "sqlite": "3.46.1",
+    "skyfield": "1.53",
+    "jplephem": "2.23",
+    "numpy": "2.2.6",
+    "uvicorn": "0.34.3",
+    "fastapi": "0.162.3",
+    "node": "26.13.0",
+    "chrome": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/157.0.0.0 Safari/537.36",
+    "renderer": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (LLVM 10.0.0) (0x0000C0DE)), SwiftShader driver)",
+    "viewport": [
+      1440,
+      1000
+    ],
+    "dpr": 1
+  },
+  "method": {
+    "http": "3 fresh ASGI processes per lane, 120 sequential discoveries each with up to 4 concurrent sector requests. 60 distinct raw JD times followed by reverse replay. Relative Earth, fixed empty, fixed solar-local and fixed overview. Counts observed at cache/solver boundaries. Baseline reads 5 unconditionally before exact AABB; it exposes 0/5 requested candidates after its filter.",
+    "browser": "3 isolated Chrome processes per lane, 12 input dates each in Earth local, overview and Mercury local (108 accepted frames). Navigation to first submission includes application initialization. HTTP oracle after timed frames. Supplementary diagnostic run with 18 date transitions records manager and CPU. OS cache unflushed. Browser backend was already serving.",
+    "limits": "Previous synthetic diagnostic thresholds retained. Reverse-window RSS is end minus midpoint. Render CPU probe covers orbit-update through submission. WebGL counters and allocated attribute bytes are available, hardware GPU timing/driver memory were unverified.",
+    "baseline": "Existing production/test images from the previous stage before updating Compose. HTTP loopback excludes nginx; browser uses ordinary nginx on :5173.",
+    "build": "Three full builds on fresh paths in one process. BSP SHA, coefficient processing, write, proofs, semantic validation, SQLite integrity, fsync and publish are measured. Generate/write includes BSP and coefficient timings. Proof generation/validation is O(B log B) over B buckets. Generator peak RSS is the separate process high-water mark."
+  },
+  "baseline": {
+    "http_repeats": [
+      {
+        "duration_s": 1.5099099170000159,
+        "selection_http_ms": {
+          "samples": 120,
+          "p50": 6.411,
+          "p95": 7.521,
+          "p99": 12.648,
+          "maximum": 120.02849999998944
+        },
+        "positions_http_ms": {
+          "samples": 90,
+          "p50": 5.78,
+          "p95": 13.378,
+          "p99": 15.545,
+          "maximum": 15.54491600001029
+        },
+        "driver_assembly_ms": {
+          "samples": 120,
+          "p50": 11.917,
+          "p95": 20.04,
+          "p99": 22.356,
+          "maximum": 134.47608299998137
+        },
+        "first_ms": 134.47608299998137,
+        "candidates_histogram": {
+          "5": 90,
+          "0": 30
+        },
+        "returned_centers": 450,
+        "outside_sphere": 240,
+        "rss_kib": {
+          "initial": 55896,
+          "peak": 77960,
+          "middle": 77960,
+          "post": 77960
+        },
+        "counts": {
+          "anchor_miss": 15,
+          "anchor_centers": 15,
+          "nearby_miss": 60,
+          "nearby_centers": 300,
+          "sector_hit": 90,
+          "nearby_hit": 60,
+          "anchor_hit": 15
+        },
+        "admission": {
+          "active": 0,
+          "peak": 1
+        },
+        "false_positive_candidate_fraction": 0.533333,
+        "discovery_pre_filter_centers": 600
+      },
+      {
+        "duration_s": 1.4937889590000282,
+        "selection_http_ms": {
+          "samples": 120,
+          "p50": 6.418,
+          "p95": 7.587,
+          "p99": 17.451,
+          "maximum": 100.40704099998266
+        },
+        "positions_http_ms": {
+          "samples": 90,
+          "p50": 5.785,
+          "p95": 13.421,
+          "p99": 14.827,
+          "maximum": 14.827207999985603
+        },
+        "driver_assembly_ms": {
+          "samples": 120,
+          "p50": 11.941,
+          "p95": 20.17,
+          "p99": 26.059,
+          "maximum": 114.64487499995357
+        },
+        "first_ms": 114.64487499995357,
+        "candidates_histogram": {
+          "5": 90,
+          "0": 30
+        },
+        "returned_centers": 450,
+        "outside_sphere": 240,
+        "rss_kib": {
+          "initial": 55916,
+          "peak": 77964,
+          "middle": 77964,
+          "post": 77964
+        },
+        "counts": {
+          "anchor_miss": 15,
+          "anchor_centers": 15,
+          "nearby_miss": 60,
+          "nearby_centers": 300,
+          "sector_hit": 90,
+          "nearby_hit": 60,
+          "anchor_hit": 15
+        },
+        "admission": {
+          "active": 0,
+          "peak": 1
+        },
+        "false_positive_candidate_fraction": 0.533333,
+        "discovery_pre_filter_centers": 600
+      },
+      {
+        "duration_s": 1.4793730420000202,
+        "selection_http_ms": {
+          "samples": 120,
+          "p50": 6.355,
+          "p95": 7.192,
+          "p99": 20.092,
+          "maximum": 108.82745800000748
+        },
+        "positions_http_ms": {
+          "samples": 90,
+          "p50": 5.75,
+          "p95": 13.252,
+          "p99": 14.129,
+          "maximum": 14.129166000032
+        },
+        "driver_assembly_ms": {
+          "samples": 120,
+          "p50": 11.776,
+          "p95": 20.181,
+          "p99": 26.11,
+          "maximum": 118.14375000000155
+        },
+        "first_ms": 118.14375000000155,
+        "candidates_histogram": {
+          "5": 90,
+          "0": 30
+        },
+        "returned_centers": 450,
+        "outside_sphere": 240,
+        "rss_kib": {
+          "initial": 55916,
+          "peak": 78804,
+          "middle": 78804,
+          "post": 78804
+        },
+        "counts": {
+          "anchor_miss": 15,
+          "anchor_centers": 15,
+          "nearby_miss": 60,
+          "nearby_centers": 300,
+          "sector_hit": 90,
+          "nearby_hit": 60,
+          "anchor_hit": 15
+        },
+        "admission": {
+          "active": 0,
+          "peak": 1
+        },
+        "false_positive_candidate_fraction": 0.533333,
+        "discovery_pre_filter_centers": 600
+      }
+    ],
+    "chrome": {
+      "by_phase": {
+        "first_usable_ms": {
+          "p50": 3427.899999976158,
+          "p95": 3482,
+          "p99": 3482,
+          "count": 3,
+          "max": 3482
+        },
+        "earth_local": {
+          "input_to_display_ms": {
+            "p50": 28.900000005960464,
+            "p95": 51.80000001192093,
+            "p99": 59,
+            "count": 36,
+            "max": 59
+          },
+          "resident_objects": {
+            "p50": 5,
+            "p95": 5,
+            "p99": 5,
+            "count": 36,
+            "max": 5
+          },
+          "http_requests": {
+            "p50": 2,
+            "p95": 2,
+            "p99": 2,
+            "count": 36,
+            "max": 2
+          },
+          "decoded_http_bytes": {
+            "p50": 6397,
+            "p95": 6402,
+            "p99": 6402,
+            "count": 36,
+            "max": 6402
+          }
+        },
+        "overview": {
+          "input_to_display_ms": {
+            "p50": 24,
+            "p95": 49,
+            "p99": 50.900000005960464,
+            "count": 36,
+            "max": 50.900000005960464
+          },
+          "resident_objects": {
+            "p50": 5,
+            "p95": 5,
+            "p99": 5,
+            "count": 36,
+            "max": 5
+          },
+          "http_requests": {
+            "p50": 2,
+            "p95": 2,
+            "p99": 2,
+            "count": 36,
+            "max": 2
+          },
+          "decoded_http_bytes": {
+            "p50": 6391,
+            "p95": 6399,
+            "p99": 6399,
+            "count": 36,
+            "max": 6399
+          }
+        },
+        "mercury_local": {
+          "input_to_display_ms": {
+            "p50": 26.200000017881393,
+            "p95": 69.80000001192093,
+            "p99": 70.60000002384186,
+            "count": 36,
+            "max": 70.60000002384186
+          },
+          "resident_objects": {
+            "p50": 5,
+            "p95": 5,
+            "p99": 5,
+            "count": 36,
+            "max": 5
+          },
+          "http_requests": {
+            "p50": 2,
+            "p95": 2,
+            "p99": 2,
+            "count": 36,
+            "max": 2
+          },
+          "decoded_http_bytes": {
+            "p50": 6392,
+            "p95": 6401,
+            "p99": 6401,
+            "count": 36,
+            "max": 6401
+          }
+        }
+      },
+      "accepted_frame_ms": {
+        "samples": 108,
+        "p50": 27.5,
+        "p95": 63.4,
+        "p99": 69.8,
+        "maximum": 70.6
+      },
+      "first_in_each_process": [
+        {
+          "ms": 3482,
+          "at": "2026-11-18T07:33:32.967000+00:00",
+          "resident": 5
+        },
+        {
+          "ms": 3427.899999976158,
+          "at": "2026-11-18T07:33:47.555000+00:00",
+          "resident": 5
+        },
+        {
+          "ms": 3418.9000000059605,
+          "at": "2026-11-18T07:34:01.284000+00:00",
+          "resident": 5
+        }
+      ],
+      "request_latencies": {
+        "nearby": {
+          "http_ms": {
+            "samples": 108,
+            "p50": 6.8,
+            "p95": 9.8,
+            "p99": 12.4,
+            "maximum": 17.8
+          },
+          "server_ms": {
+            "samples": 108,
+            "p50": 1.313,
+            "p95": 3.822,
+            "p99": 4.025,
+            "maximum": 4.672
+          }
+        },
+        "sectors/": {
+          "http_ms": {
+            "samples": 108,
+            "p50": 3.4,
+            "p95": 4.6,
+            "p99": 5.7,
+            "maximum": 5.7
+          },
+          "server_ms": {
+            "samples": 108,
+            "p50": 0.54,
+            "p95": 1.339,
+            "p99": 1.567,
+            "maximum": 2.278
+          }
+        }
+      },
+      "aggregate_input_to_submit_ms": 3342.2000000178814,
+      "outside_sphere": 252,
+      "outer_percentiles_detail": [
+        {
+          "ms": 70.60000002384186,
+          "phase": "mercury_local",
+          "at": "2020-04-09T00:00:30.000Z",
+          "candidates": [
+            "earth",
+            "mercury",
+            "moon",
+            "sun",
+            "venus"
+          ]
+        },
+        {
+          "ms": 69.80000001192093,
+          "phase": "mercury_local",
+          "at": "2020-03-30T00:00:35.000Z",
+          "candidates": [
+            "earth",
+            "mercury",
+            "moon",
+            "sun",
+            "venus"
+          ]
+        },
+        {
+          "ms": 67.40000000596046,
+          "phase": "mercury_local",
+          "at": "2020-04-02T00:00:29.000Z",
+          "candidates": [
+            "earth",
+            "mercury",
+            "moon",
+            "sun",
+            "venus"
+          ]
+        }
+      ],
+      "candidate_centers": 540,
+      "peak_layer_resources": {
+        "residents": 5,
+        "buffer_bytes": 224,
+        "points": 5,
+        "geometries": 1,
+        "textures": 0,
+        "programs": 1
+      },
+      "peak_observed_long_task_ms": 1454,
+      "disposal": {
+        "geometries": 0,
+        "textures": 0,
+        "slots": 0
+      },
+      "manager_diagnostics": {
+        "requests": 56,
+        "active": 0,
+        "peakActive": 1,
+        "responseBytes": 166240,
+        "retries": 0,
+        "selections": 30,
+        "published": 26,
+        "cancellations": 4,
+        "cancelledRequests": 4,
+        "staleResponses": 0,
+        "coalescedTicks": 6,
+        "conflicts": 0,
+        "evictions": 25,
+        "peakQueue": 1,
+        "peakPending": 1,
+        "peakObjects": 10,
+        "peakSerialized": 271156,
+        "peakDecoded": 2188192,
+        "generation": 30,
+        "queue": 0,
+        "pending": 0,
+        "residentObjects": 5,
+        "objects": 5,
+        "serialized": 6402,
+        "decoded": 61968
+      },
+      "orbit_to_render_submit_cpu_ms": {
+        "p50": 0.10000002384185791,
+        "p95": 0.5999999940395355,
+        "p99": 0.7000000178813934,
+        "count": 105,
+        "max": 0.9000000059604645
+      }
+    }
+  },
+  "selective": {
+    "http_repeats": [
+      {
+        "duration_s": 1.7979114590000336,
+        "selection_http_ms": {
+          "samples": 120,
+          "p50": 5.845,
+          "p95": 6.531,
+          "p99": 12.941,
+          "maximum": 49.62941700000556
+        },
+        "positions_http_ms": {
+          "samples": 248,
+          "p50": 8.649,
+          "p95": 15.396,
+          "p99": 21.315,
+          "maximum": 27.560958999970353
+        },
+        "driver_assembly_ms": {
+          "samples": 120,
+          "p50": 13.288,
+          "p95": 28.744,
+          "p99": 38.361,
+          "maximum": 58.83858400000008
+        },
+        "first_ms": 58.83858400000008,
+        "candidates_histogram": {
+          "2": 38,
+          "0": 30,
+          "5": 30,
+          "1": 22
+        },
+        "returned_centers": 248,
+        "outside_sphere": 38,
+        "rss_kib": {
+          "initial": 69424,
+          "peak": 80368,
+          "middle": 80324,
+          "post": 80368
+        },
+        "counts": {
+          "anchor_miss": 15,
+          "anchor_centers": 15,
+          "sector_hit": 139,
+          "sector_miss": 109,
+          "sector_centers": 109,
+          "anchor_hit": 15
+        },
+        "admission": {
+          "active": 0,
+          "peak": 4
+        },
+        "false_positive_candidate_fraction": 0.153226,
+        "discovery_pre_filter_centers": null
+      },
+      {
+        "duration_s": 1.8837623760000497,
+        "selection_http_ms": {
+          "samples": 120,
+          "p50": 5.889,
+          "p95": 6.67,
+          "p99": 12.304,
+          "maximum": 97.9751249999481
+        },
+        "positions_http_ms": {
+          "samples": 248,
+          "p50": 8.998,
+          "p95": 17.185,
+          "p99": 26.952,
+          "maximum": 27.07687499992062
+        },
+        "driver_assembly_ms": {
+          "samples": 120,
+          "p50": 13.402,
+          "p95": 28.985,
+          "p99": 36.324,
+          "maximum": 123.52320799993777
+        },
+        "first_ms": 123.52320799993777,
+        "candidates_histogram": {
+          "2": 38,
+          "0": 30,
+          "5": 30,
+          "1": 22
+        },
+        "returned_centers": 248,
+        "outside_sphere": 38,
+        "rss_kib": {
+          "initial": 57748,
+          "peak": 80356,
+          "middle": 80260,
+          "post": 80356
+        },
+        "counts": {
+          "anchor_miss": 15,
+          "anchor_centers": 15,
+          "sector_miss": 109,
+          "sector_centers": 109,
+          "sector_hit": 139,
+          "anchor_hit": 15
+        },
+        "admission": {
+          "active": 0,
+          "peak": 4
+        },
+        "false_positive_candidate_fraction": 0.153226,
+        "discovery_pre_filter_centers": null
+      },
+      {
+        "duration_s": 1.8709145010000157,
+        "selection_http_ms": {
+          "samples": 120,
+          "p50": 5.905,
+          "p95": 6.353,
+          "p99": 13.464,
+          "maximum": 113.91141699994023
+        },
+        "positions_http_ms": {
+          "samples": 248,
+          "p50": 8.698,
+          "p95": 15.045,
+          "p99": 16.933,
+          "maximum": 25.33720799999628
+        },
+        "driver_assembly_ms": {
+          "samples": 120,
+          "p50": 13.47,
+          "p95": 28.245,
+          "p99": 31.461,
+          "maximum": 133.45595900000262
+        },
+        "first_ms": 133.45595900000262,
+        "candidates_histogram": {
+          "2": 38,
+          "0": 30,
+          "5": 30,
+          "1": 22
+        },
+        "returned_centers": 248,
+        "outside_sphere": 38,
+        "rss_kib": {
+          "initial": 57744,
+          "peak": 80292,
+          "middle": 80224,
+          "post": 80292
+        },
+        "counts": {
+          "anchor_miss": 15,
+          "anchor_centers": 15,
+          "sector_miss": 109,
+          "sector_centers": 109,
+          "sector_hit": 139,
+          "anchor_hit": 15
+        },
+        "admission": {
+          "active": 0,
+          "peak": 4
+        },
+        "false_positive_candidate_fraction": 0.153226,
+        "discovery_pre_filter_centers": null
+      }
+    ],
+    "chrome": {
+      "by_phase": {
+        "first_usable_ms": {
+          "p50": 3592.300000011921,
+          "p95": 3592.9000000059605,
+          "p99": 3592.9000000059605,
+          "count": 3,
+          "max": 3592.9000000059605
+        },
+        "earth_local": {
+          "input_to_display_ms": {
+            "p50": 33.900000005960464,
+            "p95": 60.599999994039536,
+            "p99": 61.5,
+            "count": 36,
+            "max": 61.5
+          },
+          "resident_objects": {
+            "p50": 2,
+            "p95": 2,
+            "p99": 2,
+            "count": 36,
+            "max": 2
+          },
+          "http_requests": {
+            "p50": 3,
+            "p95": 3,
+            "p99": 3,
+            "count": 36,
+            "max": 3
+          },
+          "decoded_http_bytes": {
+            "p50": 8409,
+            "p95": 8416,
+            "p99": 8416,
+            "count": 36,
+            "max": 8416
+          }
+        },
+        "overview": {
+          "input_to_display_ms": {
+            "p50": 37.69999998807907,
+            "p95": 60.400000005960464,
+            "p99": 61.69999998807907,
+            "count": 36,
+            "max": 61.69999998807907
+          },
+          "resident_objects": {
+            "p50": 5,
+            "p95": 5,
+            "p99": 5,
+            "count": 36,
+            "max": 5
+          },
+          "http_requests": {
+            "p50": 6,
+            "p95": 6,
+            "p99": 6,
+            "count": 36,
+            "max": 6
+          },
+          "decoded_http_bytes": {
+            "p50": 17464,
+            "p95": 17477,
+            "p99": 17477,
+            "count": 36,
+            "max": 17477
+          }
+        },
+        "mercury_local": {
+          "input_to_display_ms": {
+            "p50": 31.900000005960464,
+            "p95": 64.89999997615814,
+            "p99": 65,
+            "count": 36,
+            "max": 65
+          },
+          "resident_objects": {
+            "p50": 1,
+            "p95": 1,
+            "p99": 1,
+            "count": 36,
+            "max": 1
+          },
+          "http_requests": {
+            "p50": 2,
+            "p95": 2,
+            "p99": 2,
+            "count": 36,
+            "max": 2
+          },
+          "decoded_http_bytes": {
+            "p50": 5401,
+            "p95": 5407,
+            "p99": 5407,
+            "count": 36,
+            "max": 5407
+          }
+        }
+      },
+      "accepted_frame_ms": {
+        "samples": 108,
+        "p50": 35.2,
+        "p95": 60.4,
+        "p99": 64.9,
+        "maximum": 65
+      },
+      "first_in_each_process": [
+        {
+          "ms": 3592.9000000059605,
+          "at": "2026-11-18T07:40:35.330000+00:00",
+          "resident": 2
+        },
+        {
+          "ms": 3592.300000011921,
+          "at": "2026-11-18T07:40:50.871000+00:00",
+          "resident": 2
+        },
+        {
+          "ms": 3471.5,
+          "at": "2026-11-18T07:41:05.832000+00:00",
+          "resident": 2
+        }
+      ],
+      "request_latencies": {
+        "nearby": {
+          "http_ms": {
+            "samples": 108,
+            "p50": 5.3,
+            "p95": 8.8,
+            "p99": 11.2,
+            "maximum": 20.4
+          },
+          "server_ms": {
+            "samples": 108,
+            "p50": 0.966,
+            "p95": 2.022,
+            "p99": 2.642,
+            "maximum": 4.065
+          }
+        },
+        "sectors/": {
+          "http_ms": {
+            "samples": 288,
+            "p50": 7,
+            "p95": 12.8,
+            "p99": 15.9,
+            "maximum": 16.7
+          },
+          "server_ms": {
+            "samples": 288,
+            "p50": 1.76,
+            "p95": 6.071,
+            "p99": 8.2,
+            "maximum": 9.582
+          }
+        }
+      },
+      "aggregate_input_to_submit_ms": 3958.399999976158,
+      "outside_sphere": 0,
+      "outer_percentiles_detail": [
+        {
+          "ms": 65,
+          "phase": "mercury_local",
+          "at": "2020-04-09T00:00:30.000Z",
+          "candidates": [
+            "mercury"
+          ]
+        },
+        {
+          "ms": 64.89999997615814,
+          "phase": "mercury_local",
+          "at": "2020-04-04T00:00:25.000Z",
+          "candidates": [
+            "mercury"
+          ]
+        },
+        {
+          "ms": 61.69999998807907,
+          "phase": "overview",
+          "at": "2020-04-10T00:00:20.000Z",
+          "candidates": [
+            "earth",
+            "mercury",
+            "moon",
+            "sun",
+            "venus"
+          ]
+        }
+      ],
+      "candidate_centers": 288,
+      "peak_layer_resources": {
+        "residents": 5,
+        "buffer_bytes": 224,
+        "points": 5,
+        "geometries": 1,
+        "textures": 0,
+        "programs": 1
+      },
+      "peak_observed_long_task_ms": 1562,
+      "disposal": {
+        "geometries": 0,
+        "textures": 0,
+        "slots": 0
+      },
+      "manager_diagnostics": {
+        "requests": 96,
+        "active": 0,
+        "peakActive": 4,
+        "responseBytes": 260992,
+        "retries": 0,
+        "selections": 30,
+        "published": 26,
+        "cancellations": 4,
+        "cancelledRequests": 4,
+        "staleResponses": 0,
+        "coalescedTicks": 6,
+        "conflicts": 0,
+        "evictions": 25,
+        "peakQueue": 5,
+        "peakPending": 5,
+        "peakObjects": 5,
+        "peakSerialized": 1055060,
+        "peakDecoded": 8465056,
+        "generation": 30,
+        "queue": 0,
+        "pending": 0,
+        "residentObjects": 1,
+        "objects": 1,
+        "serialized": 5405,
+        "decoded": 51944
+      },
+      "orbit_to_render_submit_cpu_ms": {
+        "p50": 0.10000002384185791,
+        "p95": 0.5,
+        "p99": 0.5999999940395355,
+        "count": 123,
+        "max": 0.5999999940395355
+      }
+    }
+  },
+  "diagnoses": {
+    "baseline": {
+      "selection_p95": true,
+      "selection_p99": true,
+      "positions_p95": true,
+      "positions_p99": true,
+      "accepted_p95": true,
+      "accepted_p99": true,
+      "backend_peak_rss": true,
+      "backend_reverse_window_growth": true,
+      "render_callback_cpu_proxy": true
+    },
+    "selective": {
+      "selection_p95": true,
+      "selection_p99": true,
+      "positions_p95": true,
+      "positions_p99": true,
+      "accepted_p95": true,
+      "accepted_p99": true,
+      "backend_peak_rss": true,
+      "backend_reverse_window_growth": true,
+      "render_callback_cpu_proxy": true
+    }
+  },
+  "index_build": [
+    {
+      "bsp_sha256_seconds": 0.016271166000024095,
+      "coefficients_seconds": 0.1508769290012424,
+      "generate_and_write_seconds": 0.2602161250000563,
+      "proofs_seconds": 0.006152791999966212,
+      "buckets": 1370,
+      "merkle_nodes": 2744,
+      "semantic_validation_seconds": 0.01684195899997576,
+      "fill_seconds": 0.29056724999998096,
+      "integrity_seconds": 0.0003476670000281956,
+      "fsync_publish_seconds": 0.00140033399998174,
+      "total_seconds": 0.30203133400004845,
+      "verify_seconds": 0.03383029099995838,
+      "generator_peak_kib": 36744,
+      "bytes": 978944,
+      "file_sha256": "e373eea8cecb903205c40ced96e7d2c0869e09642ed34b1facc76706d7eba19d",
+      "revision": "temporal-de440s-8c4ca80e50985166b78d1028b353bddc330a37000e6bea549ab1d126db388350"
+    },
+    {
+      "bsp_sha256_seconds": 0.015551167000012356,
+      "coefficients_seconds": 0.14535190799972497,
+      "generate_and_write_seconds": 0.17429070900004717,
+      "proofs_seconds": 0.006449750000001586,
+      "buckets": 1370,
+      "merkle_nodes": 2744,
+      "semantic_validation_seconds": 0.01813216600010037,
+      "fill_seconds": 0.20407758300007117,
+      "integrity_seconds": 0.0002931249999846841,
+      "fsync_publish_seconds": 0.0015842909999719268,
+      "total_seconds": 0.21489541699997972,
+      "verify_seconds": 0.034778666000079284,
+      "generator_peak_kib": 37768,
+      "bytes": 978944,
+      "file_sha256": "e373eea8cecb903205c40ced96e7d2c0869e09642ed34b1facc76706d7eba19d",
+      "revision": "temporal-de440s-8c4ca80e50985166b78d1028b353bddc330a37000e6bea549ab1d126db388350"
+    },
+    {
+      "bsp_sha256_seconds": 0.016139749999979358,
+      "coefficients_seconds": 0.14053582300232392,
+      "generate_and_write_seconds": 0.16849783300006038,
+      "proofs_seconds": 0.006056958999920425,
+      "buckets": 1370,
+      "merkle_nodes": 2744,
+      "semantic_validation_seconds": 0.01720258400007424,
+      "fill_seconds": 0.19760383400000592,
+      "integrity_seconds": 0.00033762499992917583,
+      "fsync_publish_seconds": 0.0009187079999719572,
+      "total_seconds": 0.2100052499999947,
+      "verify_seconds": 0.03460145899998679,
+      "generator_peak_kib": 37768,
+      "bytes": 978944,
+      "file_sha256": "e373eea8cecb903205c40ced96e7d2c0869e09642ed34b1facc76706d7eba19d",
+      "revision": "temporal-de440s-8c4ca80e50985166b78d1028b353bddc330a37000e6bea549ab1d126db388350"
+    }
+  ],
+  "verification": {
+    "horizons": {
+      "vectors": 100,
+      "max_3d_error_km": 0.002420538,
+      "regression_tolerance_km": 1
+    },
+    "exact_envelopes": {
+      "buckets": 1370,
+      "body_boxes": 6850,
+      "coordinate_intervals": 20550,
+      "segments": 8,
+      "overlapping_spk_records": 8913
+    },
+    "backend": {
+      "tests": 347,
+      "branch_aware_percent": 95.63,
+      "sectors_percent": 100,
+      "thresholds_percent": [
+        95,
+        100
+      ]
+    },
+    "frontend": {
+      "tests": 260,
+      "files": 24,
+      "statements_percent": 97.61,
+      "branch_percent": 91.27,
+      "functions_percent": 98.17,
+      "lines_percent": 99.05,
+      "build": "pass with Vite bundle size warning"
+    },
+    "builds": [
+      "production backend",
+      "production frontend",
+      "test backend"
+    ],
+    "chrome_checks": {
+      "physical": [
+        "physical scene: Earth and Moon in a selective local frame, one draw call, one renderer",
+        "displayed UTC and Float64 geometric positions agree",
+        "overview admits all five, local restores the original centers and resources",
+        "floating origin follows selected body without modifying physical positions",
+        "Mercury/Venus selection, camera zoom and refocus preserve body centers and renderer",
+        "server search finds unloaded cards; paged sector read preserves unknown status",
+        "no full JSON/v2 catalog and no legacy live-ephemeris request",
+        "Mercury/Venus change with time and reverse return restores exact vectors",
+        "date changes and reverse return restore exactly the same centers",
+        "bounded registry pages, model metadata, pinned revision and 304",
+        "synthetic membership beyond five grows/reuses buffers without GPU resource growth",
+        "hierarchy cross-sector repartition preserves centers, render positions and GPU resources; stale epoch rejected",
+        "no uncaught JavaScript errors or console errors"
+      ],
+      "recovery": [
+        "revision race: pinned 409 restarts discovery once and recovers",
+        "repeated conflict: bounded retry, visible error and no stale positions",
+        "next valid request restores positions after conflict",
+        "flat positions/1 with UTC model scale is rejected",
+        "successful frame clears transient scene error",
+        "frame recovery cannot hide initialization failure",
+        "no renderer rebuild, GPU resource growth or uncaught JavaScript errors"
+      ],
+      "time": [
+        "2027-01-01 exact UTC/JD/centers",
+        "last supported UTC second",
+        "exclusive upper bound clears scene",
+        "Now recovers without GPU growth"
+      ],
+      "lod": 5,
+      "nav": [
+        "Earth local view submits its conservative candidates with exact HTTP vectors",
+        "Three trusted Mercury zoom/flight/rotation/motion/exit/reentry/refocus cycles preserve centers and resources"
+      ]
+    },
+    "navigation_first_attempt": "CDP Target closed during trusted wheel navigation; see retry result",
+    "synthetic_http": [
+      {
+        "cycles": 8,
+        "duration_s": 0.3115507919999345,
+        "selection_http_ms": {
+          "samples": 8,
+          "p50": 6.57,
+          "p95": 109.749,
+          "p99": 109.749,
+          "maximum": 109.7488750000366
+        },
+        "positions_http_ms": {
+          "samples": 36,
+          "p50": 11.489,
+          "p95": 16.637,
+          "p99": 17.55,
+          "maximum": 17.550166999967587
+        },
+        "driver_assembly_ms": {
+          "samples": 8,
+          "p50": 14.59,
+          "p95": 167.477,
+          "p99": 167.477,
+          "maximum": 167.4766249999493
+        },
+        "first_driver_frame_ms": 167.4766249999493,
+        "resident_min": 0,
+        "resident_max": 2048,
+        "candidate_sector_counts": {
+          "samples": 8,
+          "p50": 1,
+          "p95": 16,
+          "p99": 16,
+          "maximum": 16
+        },
+        "response_max_bytes": 40719,
+        "errors": 0,
+        "dense_overflow_status": 413,
+        "count": 100000
+      },
+      {
+        "cycles": 8,
+        "duration_s": 0.31852762500000154,
+        "selection_http_ms": {
+          "samples": 8,
+          "p50": 6.694,
+          "p95": 111.844,
+          "p99": 111.844,
+          "maximum": 111.84387499997683
+        },
+        "positions_http_ms": {
+          "samples": 36,
+          "p50": 11.732,
+          "p95": 18.303,
+          "p99": 18.521,
+          "maximum": 18.5209159999431
+        },
+        "driver_assembly_ms": {
+          "samples": 8,
+          "p50": 14.925,
+          "p95": 175.35,
+          "p99": 175.35,
+          "maximum": 175.34991600007288
+        },
+        "first_driver_frame_ms": 175.34991600007288,
+        "resident_min": 0,
+        "resident_max": 2048,
+        "candidate_sector_counts": {
+          "samples": 8,
+          "p50": 1,
+          "p95": 16,
+          "p99": 16,
+          "maximum": 16
+        },
+        "response_max_bytes": 40720,
+        "errors": 0,
+        "dense_overflow_status": 413,
+        "count": 1000000
+      }
+    ],
+    "synthetic_chrome": [
+      {
+        "count": 100000,
+        "seconds_requested": 3,
+        "cycles": 3,
+        "complete": true,
+        "sustained": {
+          "iterations": 15,
+          "elapsed_seconds": 3.036100000023842,
+          "from_ms": 1716.7999999821186,
+          "to_ms": 4752.9000000059605,
+          "classification": "CPU/accepted frames while sustained flag active; RAF intervals wholly inside phase; long tasks whose start timestamp is inside phase. All-run metrics retain every sample."
+        },
+        "churn": {
+          "attempts": 12,
+          "cancelled": 11
+        },
+        "checks": {
+          "sparse_dense_empty_density_budget": true,
+          "rapid_context_replacement": true,
+          "requested_time_oracle_all_accepted": true,
+          "disposal_recreation_resources": true
+        },
+        "after_disposal": {
+          "geometries": 0,
+          "textures": 0,
+          "programs": 0,
+          "calls": 0,
+          "points": 0
+        }
+      },
+      {
+        "count": 1000000,
+        "seconds_requested": 3,
+        "cycles": 3,
+        "complete": true,
+        "sustained": {
+          "iterations": 15,
+          "elapsed_seconds": 3.1029000000059606,
+          "from_ms": 1665.9000000059605,
+          "to_ms": 4768.800000011921,
+          "classification": "CPU/accepted frames while sustained flag active; RAF intervals wholly inside phase; long tasks whose start timestamp is inside phase. All-run metrics retain every sample."
+        },
+        "churn": {
+          "attempts": 12,
+          "cancelled": 11
+        },
+        "checks": {
+          "sparse_dense_empty_density_budget": true,
+          "rapid_context_replacement": true,
+          "requested_time_oracle_all_accepted": true,
+          "disposal_recreation_resources": true
+        },
+        "after_disposal": {
+          "geometries": 0,
+          "textures": 0,
+          "programs": 0,
+          "calls": 0,
+          "points": 0
+        }
+      }
+    ],
+    "independent_review": {
+      "result": "passed",
+      "checks": [
+        "source-level solver recurrence and units",
+        "exact coefficient interval oracle for all published buckets",
+        "intentionally narrowed Earth envelope rejected by independent verifier",
+        "source hashes and HTTP/Chrome aggregates reconciled with source outputs",
+        "coverage and regression results checked"
+      ],
+      "resolved": "outdated current-sector descriptions in AGENTS.md and the historical coverage section"
+    },
+    "ordinary_restart": {
+      "health": {
+        "status": "ok",
+        "objects": 3471
+      },
+      "catalog_sqlite_sha256_before_and_after": "fd835b49b826b47b36a2fd5b78802c6467792d54d374216d0163276e8d4331ef",
+      "temporal_sqlite_sha256_before_and_after": "e373eea8cecb903205c40ced96e7d2c0869e09642ed34b1facc76706d7eba19d",
+      "test_scene_services_running": 0
+    }
+  },
+  "source_sha256": {
+    "backend/position_api.py": "09ee4d59641d7ad9c21445bf51a350e9f2b5bf253aa66a8a5a4bffd313f9095e",
+    "backend/requirements.txt": "b1afce6c949b74e07a67f8b53f32712670cdc3a58ce16c8a20a7ba8626ebc492",
+    "backend/temporal_api.py": "885e71dac3f375d44f1f7edea7bbe4f5097b98cfe0b6eb03602110a4dade86d5",
+    "data/de440_bounds.py": "e1c115098509e2859ba62e0e2d055c966169e1df8fb4c42c3bbbdd5b8eb5cfa9",
+    "data/ephemeris.py": "1d8980b71f2699832b874060792e471079dd09fa87790f09eae2d20beb7d4ef7",
+    "data/ephemeris/de440s.bsp": "c1c7feeab882263fc493a9d5a5b2ddd71b54826cdf65d8d17a76126b260a49f2",
+    "data/real_temporal.py": "58a93565c0d0694b3ddeb0cde8b24e8e49bdb04e2dba0d3fb265e16f80b974f3",
+    "data/temporal_index.py": "fe980353aecf3a17fc1ad0d6cc762bce111c04091c65e2ad1c09e2467748f710",
+    "frontend/package-lock.json": "92f9d4266df5316f10b719054767c58f8e78661d47ba1ab9b29b318cb831e3ce",
+    "frontend/src/physical/physicalLayer.js": "6156166681d556e18e69b0ea1018423f54a59aed6b9ff2288710fdc68562c375",
+    "frontend/src/physical/sectorFrame.js": "c920dcc1ef5f9f67cfeb03723a8b4844f5ffe29989edb065f583df9f46fe01d7",
+    "frontend/src/physical/sectorManager.js": "ce550f6df65850136b0e5d0fd9d648ea47aaf02f2a661a68bcae723c050dcd2c",
+    "frontend/tests/physical-data.test.js": "6e5beea6aa225cff4ff41da2fc6d4be0fd66630be28f17dd6a929188818a814f",
+    "frontend/tests/sector-manager.test.js": "33e84a2d617f5b4b7f55230ebbaebf47b2362c2e187a11cd2549c16b1016cada",
+    "tests/benchmark_real_temporal.py": "36c8f84fc91e66f89529ab0900e16251cd940651cdc51a2dcf485096ad752d20",
+    "tests/browser_lod_mcp.py": "4b4d437c5aceb01462976443dd8e69e02c274626352ba8515b00ae25e2100984",
+    "tests/browser_navigation_regions_mcp.py": "70c2cbe9cdc628858648f84ab457b6bb7afce8fd4b3b061aea9fe4955716789f",
+    "tests/browser_physical_mcp.py": "c613658dcc35025d8c9cd80b76d4aa9d0cc2810e90c346c73777db777a82d44b",
+    "tests/browser_positions_recovery_mcp.py": "d879533e5b62b3abaf907f017d2ffc66de69676317798de18c5d27d6be753a19",
+    "tests/browser_real_temporal_mcp.py": "790e1d9b3094060f1f596fa982e8543f6392160b2b148349b276ae725c6c39fe",
+    "tests/browser_time_bounds_mcp.py": "2ed0cae2153ddd9eba06964a2d4367e2faec7d8a458c4c93fdc2356fa0c8a44e",
+    "tests/fixtures/horizons_centers.json": "5076edffeb1bca19245073bbb8a3b8b8277e59290c01184adeb6fc60cd7539db",
+    "tests/test_de440_bounds.py": "2bafc75ff6741178c7b813bb8ed454af2376026ef912c06ef30a4c400e0cdcd0",
+    "tests/test_positions.py": "34854720fd18216c8947cb7b597e9b9bf03bf531e86c999c8687d60139028e8c",
+    "tests/test_temporal_index.py": "f621e4b678de45e8ce27e77bf99dd677879a7613aadb719098da28a748640a38",
+    "tests/test_temporal_physics.py": "fcb70b5ed86a63d1ddbefae4f0029e055ad52b2a444f3748abab9c69024fde20",
+    "tests/verify_de440_envelopes.py": "af9d2971776b04bc9ebfd6a23b17a1cce585f16544c25c46ded642492d4b500a",
+    "backend/Dockerfile": "45b83b474d869b9035d52b755fd6c95ed5403de5f8a83398ee6ea09d79888096",
+    "frontend/Dockerfile": "0a1152ecc9a3a615e20be6001d937d1fc64a4f0711fa2bdcecb211cefcb8f424",
+    "docker-compose.yml": "fe793f4656524bf1301326e1ab6aeb9d1c17f3fcb840ef11472730b0853d4023",
+    "tests/Dockerfile": "76c8dec735162308931daa3099ea1f2b48f45693943a6ec2d441c1f356a47f36",
+    "tests/docker/compose.yml": "b98cb9af36f283199677fac4d3cfe2abdecb7a1a2f74c26bef14f5f60b6da8e7",
+    "Makefile": "84fab711c06045faed06f08f86967c9abd3c1019c44c18a7bb62dba86b66aadd"
+  },
+  "commands": [
+    "make coverage",
+    "(cd frontend && npm run test:coverage && npm run build)",
+    "docker compose up --build -d --wait",
+    "make unit ARGS=\"run --rm -v /tmp/astroverse-real-run:/reports unit python -m tests.benchmark_real_temporal --report /reports/selective.json\"",
+    "Run the same HTTP harness as a read-only bind mount in the test image built from baseline_commit. Run browser tests once with the baseline production image and again with this sprint.",
+    "python3 tests/browser_real_temporal_mcp.py --report /tmp/astroverse-real-run/chrome.json",
+    "python3 tests/browser_real_temporal_mcp.py --diagnostics --samples 6 --repeats 1 --report /tmp/astroverse-real-run/chrome-diag.json",
+    "docker compose cp backend:/app/data/runtime/temporal.sqlite /tmp/astroverse-real-run/production.sqlite",
+    "python3 -m tests.verify_de440_envelopes /tmp/astroverse-real-run/production.sqlite",
+    "docker compose exec -T -w /app backend python -m data.real_temporal verify /app/data/runtime/temporal.sqlite",
+    "ASTROVERSE_TEMPORAL_DIR=/tmp/astroverse-real-run ASTROVERSE_TEMPORAL_COUNT=<count> make scene SCENE=temporal",
+    "python3 tests/browser_temporal_mcp.py --count <count> --seconds 3 --report /tmp/astroverse-real-run/synthetic.json",
+    "make scene-down",
+    "docker compose restart backend",
+    "docker compose up -d --no-build --wait",
+    "curl -fsS http://localhost:5173/api/health",
+    "make unit ARGS='run --rm unit python -m unittest tests.test_de440_bounds tests.test_positions tests.test_temporal_index tests.test_temporal_physics'",
+    "Inside the unit image call build_real(path, metrics=metrics) for 3 distinct temporary paths; time ensure_real_file(path) and read resource.getrusage(resource.RUSAGE_SELF).ru_maxrss after each run.",
+    "python3 tests/browser_physical_mcp.py --catalog 3471",
+    "python3 tests/browser_positions_recovery_mcp.py --catalog 3471",
+    "python3 tests/browser_time_bounds_mcp.py --catalog 3471",
+    "python3 tests/browser_lod_mcp.py --catalog 3471",
+    "python3 tests/browser_navigation_regions_mcp.py --report /tmp/de440-nav.json"
+  ],
+  "limitations": [
+    "Only five pinned real body centers. No general body/model registry, hardware FPS acceptance, or massive real streaming acceptance.",
+    "The broad phase intentionally retains some extra candidates. Sector splits increase request count and repeated metadata bytes in overview.",
+    "Full BSP hash, index construction and full verification/publication scan are provisioning work. No full database copy was used.",
+    "Synthetic 100k and 1M runs are targeted common-path regressions with short windows. Earlier synthetic performance records are separate."
+  ]
+}

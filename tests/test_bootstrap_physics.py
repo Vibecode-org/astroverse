@@ -13,7 +13,7 @@ from data.catalog import (
 from data.coordinates import coordinate_contract, snapshot_coordinates
 from data.ephemeris import Ephemeris, contract
 from data.runtime_catalog import DiskCatalog
-from data.source_registry import REGISTRY
+from data.source_registry import BASE_REGISTRY
 
 
 class BootstrapPhysicsTests(unittest.TestCase):
@@ -86,12 +86,12 @@ class BootstrapPhysicsTests(unittest.TestCase):
     def test_catalog_jpl_labels_do_not_expand_verified_ephemeris_membership(self):
         expected = {"sun": 10, "earth": 399, "moon": 301,
                     "mercury": 199, "venus": 299}
-        self.assertEqual(dict(REGISTRY.targets), expected)
+        self.assertEqual(dict(BASE_REGISTRY.targets), expected)
         with DiskCatalog(self.runtime).snapshot() as snapshot:
             # This known catalog command must not opt Mars into the physical
             # scene or replace a body center with any kernel barycenter.
             self.assertEqual(snapshot.object("mars")["jpl_command"], "499")
-        engine = Ephemeris()
+        engine = Ephemeris(registry=BASE_REGISTRY)
         self.addCleanup(engine.close)
         frame = engine.evaluate(jd_tdb=2451545)
         self.assertEqual({item["id"]: item["target"] for item in frame["objects"]}, expected)

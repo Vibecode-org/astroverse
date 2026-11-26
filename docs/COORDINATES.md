@@ -37,25 +37,27 @@ unsupported_simulation_time**, без экстраполяции. [ERFA t_s2c](h
 
 | Свойство | Значение |
 |---|---|
-| Состав | Sun 10, Earth 399, Moon 301, Mercury 199, Venus 299; [opt-in](SOURCES.md), без подмены барицентрами 1/2/3 |
+| Состав | Солнце, 8 планет и 454 спутника, каждый с явным NAIF ID физического центра и [цепочкой источника](SOURCES.md) |
 | representation/position_type/corrections | `simulation_position` / `geometric_center` / `NONE` |
 | frame/axes/origin | ICRF / native right-handed XYZ / solar_system_barycenter |
-| unit/time_scale/source | km / TDB / offline NASA/JPL DE440s, [pinned BSP](../data/ephemeris/README.md) |
+| unit/time_scale/source | km / TDB / offline NASA/JPL DE440s и SPK планетных систем, [закреплённые BSP](../data/ephemeris/README.md) |
 | source_epoch/accuracy | null: единой эпохи и per-vector абсолютной неопределённости нет |
 | evaluated_at/jd_tdb | UTC запроса; при явном JD TDB evaluated_at=null, момент задаёт jd_tdb |
 | UTC | [2000-01-01T00:00:00Z, 2027-06-28T00:00:00Z), Skyfield 1.53 built-in leap table, IERS C72/table expiry |
 | JD TDB | [2451544.5, 2462502.5), верхние границы исключены |
 | Неизвестное тело | status=unknown, position=null, reason=no_verified_ephemeris |
 
-[Horizons и UTC evidence](SOURCE_AUDIT.md): допуск регрессии не accuracy.
+[Сверка Horizons и границы UTC](SOURCES.md). Абсолютная точность остаётся `null`.
 Маршруты `/api/positions/v1/{contract,sectors/solar:verified,objects/{id},nearby}`.
 Ровно одно `at`/`jd_tdb`; UTC с T/timezone, секунда 60 не поддержана.
 Неверная дата →422, недоступный/изменённый BSP →503, без snapshot/старой даты.
 `nearby`: поддержанный anchor, конечные dx/dy/dz km ±1e13, radius 0…1e13;
 ox/oy/oz вместе задают фиксированный ICRF/SSB origin km ±1e13, иначе origin=anchor
-на дату. AABB на дату, production ответ 0/1 сектор без карточек; ≤128 центров/256 KiB,
-превышение →413. Ограниченный [temporal index](PHYSICAL_STREAMING.md) хранит
-все пять центров как безусловных кандидатов; общего массового индекса нет.
+на дату. Дисковый отбор по огибающим возвращает до 15 секторов текущей
+публикации. `solar:verified` возвращает пять исходных центров. В смешанной
+публикации строка центра указывает `model_id`, а `kernel_sha256_scope=de440s_base`
+обозначает SHA-256 базового DE440s. Действуют пределы ≤128 центров/256 KiB
+на sector response. [Метод и временные интервалы](PHYSICAL_STREAMING.md).
 
 `revision` ≤256 закрепляет positions revision (не registry SHA);
 `temporal_revision` ≤256 отдельно закрепляет публикацию индекса между nearby
@@ -69,31 +71,13 @@ CPU Float64; GPU `(X-originX, Z-originZ, -(Y-originY)) / 100000`, с отдел�
 по revision/registry_revision/sectorID/UTC/JD TDB; повтор всей выборки один раз.
 Continuous: один запрос и последняя дата, время кадра/lag, без интерполяции.
 Смена контекста исключает старый кадр/поздние ответы; ошибка не подменяет дату. [Иерархия](HIERARCHY.md), [навигация](NAVIGATION.md),
-[LOD](PHYSICAL_LOD.md). Production — пять центров; [S-100k](S100K.md) synthetic.
+[LOD](PHYSICAL_LOD.md). [S-100k](S100K.md) проверяется на самостоятельной synthetic сцене.
 `au` — а.е., `period_days` — сутки, `pl_eqt` — равновесная температура.
 
-## Приближённые поверхности пяти тел
+## Поверхности и свет
 
-`physical/bodyModel.js` закрепляет числовое подмножество
-[NAIF pck00011 (2022-12-27)](https://naif.jpl.nasa.gov/pub/naif/generic_kernels/pck/pck00011.tpc).
-Сферический радиус — среднее трёх PCK-полуосей, km: Sun 695700,
-Earth 6371.0083667, Moon 1737.4, Mercury 2439.7733333, Venus 6051.8.
-Гладкие сферы без рельефа/сплюснутости; неизвестным ID модель не назначается.
-Радиусы и ориентация не меняют эфемеридные центры.
-
-RA/Dec полюса и W меридиана вычисляются по полиномиальным членам PCK:
-`d=jd_tdb−2451545`, `T=d/36525`. Вращение — по принятому кадру,
-не времени RAF; скорость W Venus отрицательна. Периодические члены
-Moon/Mercury опущены: лунная либрация не моделируется, возможна ошибка ориентации
-в несколько градусов. Earth использует приблизительную IAU_EARTH,
-без EOP/UT1, нутации и полярного движения; NAIF предупреждает об ошибке
-меридиана ≥150 угловых секунд. Sun — условное твёрдое вращение без
-дифференциальной ротации. Абсолютная accuracy упрощений null; точность DE440 не
-переносится на поверхности, картографическая/навигационная точность не заявляется.
-
-Локальные оси сферы: +Y северный полюс, +X нулевой меридиан на экваторе,
-−Z долгота 90°E. После ориентации в ICRF применяется `(X,Z,−Y)`.
-THREE SphereGeometry: u=.5 — 0°, u=.75 — 90°E, v=1 — север;
-карта: север сверху, восточные долготы вправо. Геометрическое освещение:
-от центра тела к центру Sun того же кадра, затем поворот в render;
-без light-time, аберрации, затмений и фотометрической модели.
+Форма, размер, ориентация, фотометрия и карты описаны в отдельном
+контракте [`visuals/1`](PLANET_VISUALS.md). В штатной солнечной публикации
+`nearby?include_sun=true` возвращает `sun_position_km` для света в той же
+ревизии/моменте. Эта опора не добавляет объекты или секторы и не меняет
+канонические центры и контракт `physical-hierarchy/1`.

@@ -12,6 +12,11 @@ DB; fixed JSON must not be the primary catalog. Build/startup require no full
 catalog JSON. JSON remains valid for API, fixtures and tools; seed is test/tooling.
 Check consumers before removing fixtures, configs or lockfiles.
 
+Current sprint: accept the Sun, all eight planets and all officially recognized
+natural satellites of those planets as of the inventory date in the same
+physical scene. Verify identity and requested-time coverage for every body,
+and rerun acceptance for the existing five centers. See [ROADMAP.md](ROADMAP.md).
+
 ## Team workflow
 
 The primary agent leads: split scope, assign files, agree shared contracts,
@@ -56,7 +61,7 @@ only the current task; the roadmap does not authorize another stage.
   legacy v2 = render coordinates. Never interchange them. Snapshots never feed
   the physical scene; unsupported dates never fall back to snapshots/old dates.
   Validate positions numerically, not just visually.
-- Five opted-in DE440s centers: Sun 10, Earth 399, Moon 301, Mercury 199,
+- Five verified DE440s centers: Sun 10, Earth 399, Moon 301, Mercury 199,
   Venus 299. Distinguish barycenters. UTC [2000-01-01, 2027-06-28), pinned to
   IERS C72/table expiry; raw JD TDB bounds in contract. Keep checksum-pinned
   `data/ephemeris/de440s.bsp` and 100 Horizons vectors. Regression tolerance
@@ -93,8 +98,8 @@ test sources, numeric fixtures, lockfiles, MCP and BSP.
   `backend/position_work.py`: 4 workers, no backlog, 8s HTTP deadline;
   timed-out native work keeps its slot until actual return.
 - `data/physical_hierarchy.py`, `frontend/src/physical/`: default scene,
-  Float64 centers, linear GPU transform; `docs/HIERARCHY.md`. One physical
-  sector today; general 3.3/3.8 remain open. Legacy: `/?scene=legacy`.
+  Float64 centers, linear GPU transform; `docs/HIERARCHY.md`. Five DE440s
+  center sectors with temporal discovery; general 3.3/3.8 remain open. Legacy: `/?scene=legacy`.
   Opt-in SQLite synthetic S-100k uses this path: `docs/S100K.md`,
   `make scene SCENE=s100k`. Hardware milestone remains open.
 - `backend/sector_api.py`, `data/sectors.py`: bounded snapshot API/index;

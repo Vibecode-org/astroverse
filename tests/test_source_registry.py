@@ -6,7 +6,7 @@ from unittest.mock import patch
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from backend.position_api import install_position_api
-from data.source_registry import REGISTRY, MODEL, SourceRegistry
+from data.source_registry import BASE_REGISTRY, REGISTRY, MODEL, SourceRegistry
 from data.ephemeris import Ephemeris, contract, REVISION
 
 
@@ -20,7 +20,7 @@ def synthetic(count=6):
 
 class RegistryTests(unittest.TestCase):
     def test_validation_identity_and_immutability(self):
-        rows=REGISTRY.page()['objects']
+        rows=BASE_REGISTRY.page()['objects']
         mutations=[lambda m,r:r.append(r[0]),
             lambda m,r:r.append(dict(r[0],id='alias')),
             lambda m,r:r[0].update(identity_type='ambiguous'),
@@ -56,9 +56,9 @@ class RegistryTests(unittest.TestCase):
         self.assertEqual(REGISTRY.object('sun')['name'],'Солнце')
         with self.assertRaises(TypeError):REGISTRY.targets['extra']=1
         # A barycenter is distinct from its center, never silently aliased.
-        r=REGISTRY.page()['objects'];r.append(dict(r[0],id='solar_barycenter',target=0,identity_type='barycenter'))
+        r=BASE_REGISTRY.page()['objects'];r.append(dict(r[0],id='solar_barycenter',target=0,identity_type='barycenter'))
         self.assertEqual(SourceRegistry([MODEL],r).object('solar_barycenter')['target'],0)
-        self.assertIsNone(REGISTRY.object('mars'))
+        self.assertIsNone(REGISTRY.object('proxima_b'))
 
     def test_pages_revisions_and_limits(self):
         registry=synthetic(300)
@@ -69,11 +69,14 @@ class RegistryTests(unittest.TestCase):
         self.assertEqual(registry.page(q='Synthetic 299')['objects'][0]['id'],'synthetic-299')
         for args in [(-1,1),(0,129),(0,0),(1000001,1)]:
             with self.assertRaises(ValueError):registry.page(*args)
+        from data.real_temporal import CORE_IDS
+        rows = [REGISTRY.object(oid) for oid in CORE_IDS]
+        core = SourceRegistry([MODEL], rows)
         for field,value in [('revision','new'),('sha256','a'*64),('provider_revision','new')]:
             model=dict(MODEL,**{field:value})
-            self.assertNotEqual(SourceRegistry([model],REGISTRY.page()['objects']).revision,REGISTRY.revision)
+            self.assertNotEqual(SourceRegistry([model], rows).revision, core.revision)
         self.assertNotEqual(synthetic(5).revision,synthetic(6).revision)
-        self.assertEqual(contract(SourceRegistry([MODEL],REGISTRY.page()['objects']))['revision'],REVISION)
+        self.assertEqual(contract(REGISTRY)['revision'],REVISION)
 
     def client(self, registry=REGISTRY, engine_factory=None):
         app=FastAPI();install_position_api(app,lambda supplied,etag:supplied in ('*',etag),registry,engine_factory)
@@ -95,7 +98,7 @@ class RegistryTests(unittest.TestCase):
             self.assertEqual(client.get('/api/positions/v1/contract',headers={'If-None-Match':response_contract.headers['etag']}).status_code,304)
         with self.client(synthetic(301)) as client:
             self.assertNotEqual(client.get(url).headers['etag'],response.headers['etag'])
-        with self.client() as client,patch.object(type(REGISTRY),'page',return_value={'oversized':'x'*(256*1024)}):
+        with self.client(synthetic()) as client,patch.object(type(REGISTRY),'page',return_value={'oversized':'x'*(256*1024)}):
             self.assertEqual(client.get('/api/sources/v1/objects',headers={'If-None-Match':'*'}).status_code,413)
 
     def test_synthetic_provider_extends_membership_without_solver_edits(self):
@@ -121,11 +124,11 @@ class RegistryTests(unittest.TestCase):
                 if count==129:self.assertEqual(updated.status_code,413)
                 else:self.assertNotEqual(updated.headers['etag'],response.headers['etag'])
         with self.assertRaisesRegex(ValueError,'asset mismatch'):
-            Ephemeris(registry=SourceRegistry([dict(MODEL,sha256='a'*64)],REGISTRY.page()['objects']))
+            Ephemeris(registry=SourceRegistry([dict(MODEL,sha256='a'*64)],BASE_REGISTRY.page()['objects']))
 
     def test_incompatible_models_and_oversized_position_payload_fail_explicitly(self):
         model=dict(MODEL,id='different-frame',reference_system='unconfirmed')
-        rows=REGISTRY.page()['objects'];rows[0]['model_id']=model['id']
+        rows=BASE_REGISTRY.page()['objects'];rows[0]['model_id']=model['id']
         with self.assertRaisesRegex(ValueError,'incompatible models'):
             Ephemeris(registry=SourceRegistry([MODEL,model],rows))
         class Oversized:

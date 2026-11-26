@@ -1,0 +1,48 @@
+# Use with docker-compose.yml to enable the dedicated S3 texture store.
+services:
+  texture-store:
+    image: rustfs/rustfs:1.0.6
+    env_file: .env.textures
+    environment:
+      RUSTFS_VOLUMES: /data
+      RUSTFS_CONSOLE_ENABLE: "false"
+    volumes:
+      - texture-objects:/data
+    networks:
+      - texture-storage
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:9000/health/ready"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+      start_period: 10s
+
+  texture-publisher:
+    image: amazon/aws-cli:2.37.0
+    profiles: [texture-publish]
+    env_file: .env.textures
+    entrypoint: ["/bin/sh", "/publish-textures.sh"]
+    volumes:
+      - ./deploy/publish-textures.sh:/publish-textures.sh:ro
+      - ./data/visual/surface-sources.json:/surface-sources.json:ro
+    networks:
+      - texture-storage
+    depends_on:
+      texture-store:
+        condition: service_healthy
+
+  frontend:
+    environment:
+      ASTROVERSE_TEXTURE_ORIGIN: http://texture-store:9000/astroverse-textures
+      ASTROVERSE_TEXTURE_ALLOW_HTTP: "1"
+    networks:
+      - default
+      - texture-storage
+
+networks:
+  texture-storage:
+    internal: true
+
+volumes:
+  texture-objects:

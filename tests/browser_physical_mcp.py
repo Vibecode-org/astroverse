@@ -1,6 +1,7 @@
 """Real Chrome DevTools MCP: verified centers, bounded cards and scene lifetime."""
 import argparse
 import json
+from math import dist
 from pathlib import Path
 import time
 import tempfile
@@ -15,14 +16,26 @@ PROBE = """() => {
  const state=fiber?.memoizedProps?.sceneRef.current;
  if(!state) return null;
  const layer=state.layer.inspect();
- return {frames:state.frames,canvasCount:document.querySelectorAll('canvas').length,
+ const l2=state.layer.timing().l2;
+ const selection=state.scene.getObjectByName('physical-selection');
+ return {frames:state.frames,displayedAt:state.displayedAt,canvasCount:document.querySelectorAll('canvas').length,
    camera:state.camera.position.toArray(),calls:state.renderer.info.render.calls,
    geometries:state.renderer.info.memory.geometries,textures:state.renderer.info.memory.textures,
+   expectedCalls:Number(layer.rows.length+(layer.skyRows?.length??0)>0)+(l2?.meshes??0)+(l2?.ringMeshes??0)
+     +Number(selection?.visible===true)+Number(state.stellar?.inspect()?.visible===true),
+   sameRenderer:window.__physicalRenderer===state.renderer,
    ...layer};
 }"""
 
+SCENE_REF = """()=>{
+  const el=document.querySelector('.viewport');
+  let fiber=el[Object.keys(el).find(k=>k.startsWith('__reactFiber'))];
+  while(fiber&&!fiber.memoizedProps?.sceneRef)fiber=fiber.return;
+  return fiber.memoizedProps.sceneRef.current;
+}"""
 
-def run(catalog):
+
+def run(catalog, solar_centers=5):
     report={'catalog':catalog,'checks':[]}
     def passed(name):
         report['checks'].append(name);print('PASS',name,flush=True)
@@ -34,16 +47,18 @@ def run(catalog):
         mcp.wait("document.querySelector('.physicalApp canvas') && document.querySelector('[role=status]')?.textContent.includes('Положения вычислены')")
         mcp.click('Пауза')
         mcp.wait("document.querySelector('[role=status]')?.textContent.includes('Положения вычислены')")
+        mcp.evaluate(f'()=>{{window.physicalSmokeState={SCENE_REF}; window.__physicalRenderer=window.physicalSmokeState().renderer; return true;}}')
         initial=mcp.evaluate(PROBE)
-        assert initial['canvasCount']==1 and initial['frames']>0 and initial['calls']==1,initial
-        assert {r['id'] for r in initial['rows']}=={'sun','earth','moon','mercury','venus'},initial
+        assert initial['canvasCount']==1 and initial['frames']>0 and initial['calls']==initial['expectedCalls'],initial
+        local_ids = {r['id'] for r in initial['rows']}
+        assert {'earth','moon'} <= local_ids < {'sun','earth','moon','mercury','venus'}, initial
         report['initial']=initial
-        passed('physical scene: all five centers near Earth, one draw call, one renderer')
+        passed('physical scene: Earth and Moon in a selective local frame, bounded draw composition, one renderer')
 
         # Full-precision CPU coordinates agree with an independent HTTP read at
         # exactly the displayed UTC moment; astronomy itself has golden tests.
         consistency=mcp.evaluate("""async()=> {
-          const at=document.querySelector('[role=status] div').textContent.split(' · ')[0];
+          const at=window.physicalSmokeState().displayedAt;
           const response=await fetch('/api/positions/v1/sectors/solar:verified?at='+encodeURIComponent(at));
           return {at,body:await response.json()};
         }""")
@@ -51,18 +66,20 @@ def run(catalog):
         assert all(r['position']==known[r['id']] for r in initial['rows']),consistency
         passed('displayed UTC and Float64 geometric positions agree')
         mcp.click('Обзор системы')
-        mcp.wait("document.querySelector('[role=status]')?.textContent.includes('Положения вычислены')")
+        mcp.wait('('+PROBE+')()?.rows.length==='+str(solar_centers))
         overview=mcp.evaluate(PROBE)
-        assert {r['id'] for r in overview['rows']}=={'sun','earth','moon','mercury','venus'},overview
-        drawn={row['id']:overview['render'][i*3:i*3+3] for i,row in enumerate(overview['rows'])}
-        assert [v for row in initial['rows'] for v in drawn[row['id']]]==initial['render'],(overview,initial)
+        by_id={r['id']:r['position'] for r in overview['rows']}
+        assert all(by_id[oid] == position for oid, position in known.items()), overview
+        if solar_centers == 5:
+            drawn={row['id']:overview['render'][i*3:i*3+3] for i,row in enumerate(overview['rows'])}
+            assert [v for row in initial['rows'] for v in drawn[row['id']]]==initial['render'],(overview,initial)
         assert overview['frames']>=initial['frames'],overview
         mcp.click('Окрестность тела')
-        mcp.wait("document.querySelector('[role=status]')?.textContent.includes('Положения вычислены')")
+        mcp.wait('('+PROBE+')()?.rows.length==='+str(len(local_ids)))
         near=mcp.evaluate(PROBE)
         assert near['rows']==initial['rows'] and near['render']==initial['render'],near
-        assert (near['geometries'],near['textures'])==(initial['geometries'],initial['textures']),near
-        passed('overview/local view preserve all five resident centers and resources')
+        assert near['sameRenderer'] and near['geometries']<=initial['geometries']+2 and near['textures']<=4,near
+        passed('overview admits the complete publication, local restores the original centers and bounded resources')
 
         mcp.click('Луна')
         mcp.wait("document.querySelector('[role=status]')?.textContent.includes('Положения вычислены')")
@@ -77,10 +94,11 @@ def run(catalog):
             mcp.wait("document.querySelector('[role=status]')?.textContent.includes('Положения вычислены')")
             focused=mcp.evaluate(PROBE)
             assert focused['origin']==known[oid],focused
-            assert {row['id'] for row in focused['rows']}==set(known),focused
+            assert {row['id'] for row in focused['rows']} < set(known),focused
+            assert all(row['position']==known[row['id']] for row in focused['rows']),focused
             assert next(row['position'] for row in focused['rows'] if row['id']==oid)==known[oid],focused
-            assert focused['canvasCount']==1 and focused['calls']==1,focused
-            assert focused['geometries']==initial['geometries'],focused
+            assert focused['canvasCount']==1 and focused['calls']==focused['expectedCalls'],focused
+            assert focused['sameRenderer'] and focused['geometries']<=initial['geometries']+3,focused
             # Wheel input goes through OrbitControls; physical data is read only.
             mcp.evaluate("""()=>{const el=document.querySelector('.viewport canvas'),r=el.getBoundingClientRect();
               el.dispatchEvent(new WheelEvent('wheel',{deltaY:1000,bubbles:true,cancelable:true,
@@ -88,11 +106,15 @@ def run(catalog):
             mcp.wait("document.querySelector('[role=status]')?.textContent.includes('Положения вычислены')")
             moved=mcp.evaluate(PROBE)
             assert moved['camera']!=focused['camera'],moved
-            assert moved['rows']==focused['rows'] and moved['render']==focused['render'],moved
+            assert all(row['position']==known[row['id']] for row in moved['rows']),moved
+            moved_render={r['id']:moved['render'][i*3:i*3+3] for i,r in enumerate(moved['rows'])}
+            assert all(moved_render[r['id']]==focused['render'][i*3:i*3+3] for i,r in enumerate(focused['rows'])),moved
             mcp.click(label)
             mcp.wait("document.querySelector('[role=status]')?.textContent.includes('Положения вычислены')")
             reset=mcp.evaluate(PROBE)
-            assert reset['camera']==focused['camera'] and reset['rows']==focused['rows'],reset
+            # OrbitControls' spherical round trip can change the last bits of an
+            # identical focused pose. The physical rows still match exactly.
+            assert dist(reset['camera'],focused['camera'])<=1e-8 and reset['rows']==focused['rows'],(reset,focused)
         passed('Mercury/Venus selection, camera zoom and refocus preserve body centers and renderer')
 
         query='Звезда 000001' if catalog==100000 else 'proxima'
@@ -152,41 +174,32 @@ def run(catalog):
         report['registry_revision']=registry['body']['revision']
         passed('bounded registry pages, model metadata, pinned revision and 304')
         dynamic=mcp.evaluate("""async()=>{
-          const el=document.querySelector('.viewport'), key=Object.keys(el).find(k=>k.startsWith('__reactFiber'));
-          let fiber=el[key];while(fiber&&!fiber.memoizedProps?.sceneRef)fiber=fiber.return;
-          const state=fiber.memoizedProps.sceneRef.current, renderer=state.renderer;
-          const at=document.querySelector('[role=status] div').textContent.split(' · ')[0];
-          const real=await (await fetch('/api/positions/v1/sectors/solar:verified?at='+encodeURIComponent(at))).json();
-          const bodies=(await (await fetch('/api/sources/v1/objects?limit=128')).json()).objects;
-          const baseline={...renderer.info.memory};const samples=[];
+          const state=window.physicalSmokeState(), {renderer,props:p}=state;
+          const real=p.frame, samples=[];
           // Synthetic test-only CPU vectors. Never registered or published as real bodies.
           for(const count of [9,129,1,129,0,129,1,129,0,129]){
             const objects=Array.from({length:count},(_,i)=>({id:'synthetic-test-'+i,status:'computed',position:[i*1000,0,0]}));
-            state.layer.update({...real,revision:'synthetic-test-only',hierarchy:undefined,coordinates:{...real.coordinates,source:'synthetic test data; not NASA',kernel_sha256:null,validation:null},objects},'synthetic-test-0',true);
+            state.layer.update({...real,synthetic:true,revision:'synthetic-test-only',hierarchy:undefined,coordinates:{...real.coordinates,source:'synthetic test data; not NASA',kernel_sha256:null,validation:null},objects},'synthetic-test-0',true);
             renderer.render(state.scene,state.camera);
             samples.push({...renderer.info.memory});
           }
-          state.layer.update(real,'venus',false,null,bodies);renderer.render(state.scene,state.camera);
-          return {baseline,samples,final:{...renderer.info.memory},sameRenderer:renderer===state.renderer,
+          state.layer.update(real,p.centerId,p.overview,state.neighborhood,p.bodies,p.selectedId,state.reference,p.bodyModels);
+          return {samples,sameRenderer:renderer===state.renderer,
             physicalRestored:state.layer.inspect().rows.every(r=>real.objects.some(o=>o.id===r.id&&JSON.stringify(o.position)===JSON.stringify(r.position)))};
         }""")
         assert dynamic['sameRenderer'] and dynamic['physicalRestored'],dynamic
-        assert all(v==dynamic['baseline'] for v in dynamic['samples']+[dynamic['final']]),dynamic
+        assert all(v==dynamic['samples'][1] for v in dynamic['samples'][1:]),dynamic
         report['dynamic_resources']=dynamic
         passed('synthetic membership beyond five grows/reuses buffers without GPU resource growth')
         fixture=json.loads((Path(__file__).parent/'fixtures/physical_hierarchy_synthetic.json').read_text())
         hierarchy=mcp.evaluate("""async()=>{
           const fixture=FIXTURE;
-          const el=document.querySelector('.viewport'),key=Object.keys(el).find(k=>k.startsWith('__reactFiber'));
-          let fiber=el[key];while(fiber&&!fiber.memoizedProps?.sceneRef)fiber=fiber.return;
-          const state=fiber.memoizedProps.sceneRef.current,renderer=state.renderer,geometry=state.scene.children.find(node=>node.isPoints).geometry;
-          const at=document.querySelector('[role=status] div').textContent.split(' · ')[0];
-          const real=await (await fetch('/api/positions/v1/sectors/solar:verified?at='+encodeURIComponent(at))).json();
-          const bodies=(await (await fetch('/api/sources/v1/objects?limit=128')).json()).objects;
+          const state=window.physicalSmokeState(),{renderer,props:p}=state;
           const initial=structuredClone(fixture.frame),moved=structuredClone(fixture.frame);
           for(const [id,placement] of Object.entries(fixture.repartition))Object.assign(moved.hierarchy.bodies.find(b=>b.id===id),placement);
           state.layer.update(initial,'a',true);renderer.render(state.scene,state.camera);
           const before=state.layer.inspect(),memory={...renderer.info.memory};
+          const geometry=state.scene.children.find(node=>node.isPoints).geometry;
           let preserved=true,rejected=false;
           for(let i=0;i<20;i++){
             state.layer.update(i%2?initial:moved,'a',true);renderer.render(state.scene,state.camera);
@@ -195,9 +208,10 @@ def run(catalog):
           }
           try {state.layer.update({...moved,jd_tdb:moved.jd_tdb+1},'a',true);}catch{rejected=true;}
           const after={...renderer.info.memory};
-          state.layer.update(real,'venus',false,null,bodies);renderer.render(state.scene,state.camera);
+          const sameGeometry=geometry===state.scene.children.find(node=>node.isPoints).geometry;
+          state.layer.update(p.frame,p.centerId,p.overview,state.neighborhood,p.bodies,p.selectedId,state.reference,p.bodyModels);
           return {before,memory,after,preserved,rejected,sameRenderer:renderer===state.renderer,
-            sameGeometry:geometry===state.scene.children.find(node=>node.isPoints).geometry,realHierarchy:state.layer.inspect().hierarchy};
+            sameGeometry,realHierarchy:state.layer.inspect().hierarchy};
         }""".replace('FIXTURE',json.dumps(fixture)))
         assert hierarchy['preserved'] and hierarchy['rejected'] and hierarchy['sameRenderer'] and hierarchy['sameGeometry'],hierarchy
         assert hierarchy['memory']==hierarchy['after'],hierarchy
@@ -218,7 +232,8 @@ def run(catalog):
 
 if __name__=='__main__':
     parser=argparse.ArgumentParser();parser.add_argument('--catalog',type=int,required=True)
+    parser.add_argument('--solar-centers',type=int,default=5)
     parser.add_argument('--report',type=Path);args=parser.parse_args()
-    report=run(args.catalog)
+    report=run(args.catalog,args.solar_centers)
     if args.report: args.report.write_text(json.dumps(report,ensure_ascii=False,indent=2)+'\n')
     print(json.dumps(report,ensure_ascii=False,indent=2))

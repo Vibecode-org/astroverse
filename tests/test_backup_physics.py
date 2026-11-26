@@ -18,7 +18,7 @@ from data.coordinates import coordinate_contract, snapshot_coordinates
 from data.ephemeris import Ephemeris, contract
 from data.incremental_catalog import publish_changes
 from data.runtime_catalog import DiskCatalog
-from data.source_registry import REGISTRY
+from data.source_registry import BASE_REGISTRY
 from data.streaming_catalog import build_streaming_index
 
 
@@ -126,13 +126,13 @@ class BackupPhysicsTests(unittest.TestCase):
     def test_recovered_cards_keep_five_opted_in_centers_and_horizons_vectors(self):
         expected = {"sun": 10, "earth": 399, "moon": 301,
                     "mercury": 199, "venus": 299}
-        self.assertEqual(dict(REGISTRY.targets), expected)
+        self.assertEqual(dict(BASE_REGISTRY.targets), expected)
         with DiskCatalog(self.restored).snapshot() as snapshot:
             for oid in expected:
                 self.assertIsNotNone(snapshot.object(oid))
             # A recovered catalog source label is not a verified model opt-in.
             self.assertEqual(snapshot.object("mars")["jpl_command"], "499")
-        engine = Ephemeris()
+        engine = Ephemeris(registry=BASE_REGISTRY)
         self.addCleanup(engine.close)
         fixture = json.loads((Path(__file__).parent / "fixtures/horizons_centers.json").read_text())
         self.assertEqual({body["id"]: body["target"] for body in fixture["samples"]}, expected)

@@ -11,6 +11,7 @@ from fastapi.testclient import TestClient
 
 from backend.position_api import install_position_api
 from data.ephemeris import Ephemeris, contract, parse_utc, UTC_START, UTC_STOP, TDB_START, TDB_STOP, TARGETS, REVISION
+from data.real_temporal import CORE_IDS
 
 
 class PositionTests(unittest.TestCase):
@@ -26,7 +27,8 @@ class PositionTests(unittest.TestCase):
         fixture = json.loads((Path(__file__).parent / 'fixtures/horizons_centers.json').read_text())
         self.assertEqual(fixture['reference_system'], 'ICRF')
         self.assertEqual(fixture['corrections'], 'NONE')
-        self.assertEqual({s['id']: s['target'] for s in fixture['samples']}, TARGETS)
+        self.assertEqual({s['id']: s['target'] for s in fixture['samples']},
+                         {oid: TARGETS[oid] for oid in CORE_IDS})
         maximum = 0
         samples = 0
         for body in fixture['samples']:
@@ -78,7 +80,7 @@ class PositionTests(unittest.TestCase):
                 self.assertTrue(all(math.isfinite(v) for v in edge['position']))
         self.engine.evaluate(at='2000-01-01T00:00:00Z')
         self.assertEqual(self.engine.evaluate(at='2026-11-06T12:00:00Z'), initial)
-        unknown = self.engine.evaluate(jd_tdb=2451545, ids=['mars','jupiter','mercury_barycenter','venus_barycenter'])
+        unknown = self.engine.evaluate(jd_tdb=2451545, ids=['mars_barycenter','jupiter_barycenter','mercury_barycenter','venus_barycenter'])
         self.assertTrue(all(row['position'] is None and row['target'] is None for row in unknown['objects']))
 
     def test_utc_conversion_includes_leap_seconds(self):
@@ -145,7 +147,7 @@ class PositionAPITests(unittest.TestCase):
             query=dict(anchor='earth',dx=0,dy=0,dz=0,radius=1,at=at,ox=vector[0],oy=vector[1],oz=vector[2])
             near=client.get('/api/positions/v1/nearby',params=query)
             self.assertEqual(near.status_code,200)
-            self.assertEqual(len(near.json()['sectors']),1)
+            self.assertIn('solar:earth', {s['id'] for s in near.json()['sectors']})
             self.assertEqual(near.json()['query']['origin_km'],vector)
             # Anchor is irrelevant to the fixed physical camera, at either date.
             for date in [at,'2021-06-01T00:00:00Z']:
@@ -164,7 +166,7 @@ class PositionAPITests(unittest.TestCase):
             response = client.get(url)
             self.assertEqual(response.status_code, 200)
             self.assertEqual(len(response.json()['objects']), 5)
-            self.assertEqual(response.json()['coordinates']['supported_ids'], list(TARGETS))
+            self.assertEqual(response.json()['coordinates']['supported_ids'], list(CORE_IDS))
             self.assertEqual(response.json()['revision'], REVISION)
             self.assertEqual(response.headers['X-Coordinate-Contract'], 'positions/1')
             for validator in ['*',response.headers['etag'], 'W/'+response.headers['etag']]:
@@ -190,7 +192,7 @@ class PositionAPITests(unittest.TestCase):
                 self.assertEqual(response.status_code,200)
                 body=response.json()
                 self.assertEqual(body['objects'],[])
-                self.assertEqual(body['sectors'][0]['id'],'solar:verified')
+                self.assertIn('solar:earth', {s['id'] for s in body['sectors']})
                 cached=client.get(base+'at='+date,headers={'If-None-Match':response.headers['etag']})
                 self.assertEqual(cached.status_code,304)
             empty=client.get(base.replace('dx=0','dx=1000000000000')+'jd_tdb=2451545').json()
@@ -211,14 +213,15 @@ class PositionAPITests(unittest.TestCase):
                     self.assertEqual(client.get(f'/api/positions/v1/objects/{oid}?jd_tdb={jd}',
                         headers={'If-None-Match':response.headers['etag']}).status_code,304)
                     near = client.get(f'/api/positions/v1/nearby?anchor={oid}&dx=0&dy=0&dz=0&radius=0&jd_tdb={jd}').json()
-                    self.assertEqual(near['sectors'][0]['object_count'],5)
+                    selected = next(s for s in near['sectors'] if s['id'] == 'solar:'+oid)
+                    self.assertEqual(selected['object_count'],1)
                     for axis, value in enumerate(row['position']):
-                        self.assertLessEqual(near['sectors'][0]['min'][axis],value)
-                        self.assertGreaterEqual(near['sectors'][0]['max'][axis],value)
+                        self.assertLessEqual(selected['min'][axis],value)
+                        self.assertGreaterEqual(selected['max'][axis],value)
                 rejected = client.get(f'/api/positions/v1/objects/{oid}?at='+UTC_STOP.isoformat().replace('+00:00','Z'),
                     headers={'If-None-Match':'*'})
                 self.assertEqual(rejected.status_code,422)
-            unknown = client.get('/api/positions/v1/objects/mars?jd_tdb=2451545').json()
+            unknown = client.get('/api/positions/v1/objects/mars_barycenter?jd_tdb=2451545').json()
             self.assertIsNone(unknown['objects'][0]['position'])
 
     def test_unavailable_coefficients_return_503_without_fallback(self):
@@ -226,3 +229,48 @@ class PositionAPITests(unittest.TestCase):
             response=client.get('/api/positions/v1/sectors/solar:verified?jd_tdb=2451545')
             self.assertEqual(response.status_code,503)
             self.assertEqual(response.headers['cache-control'],'no-store')
+
+    def test_selective_work_and_republication_pin(self):
+        from data.real_temporal import build_real
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / 'temporal.sqlite'
+            index = build_real(path)
+            evaluated = []
+
+            class CountingEngine(Ephemeris):
+                def evaluate(self, **kwargs):
+                    evaluated.extend(kwargs['ids'])
+                    return super().evaluate(**kwargs)
+
+            app = FastAPI()
+            install_position_api(app, lambda raw, _: raw == '*', engine_factory=CountingEngine,
+                                 temporal_index_factory=lambda: index)
+            prefix = '/api/positions/v1/'
+            query = dict(anchor='mercury', jd_tdb=TDB_START, dx=0, dy=0, dz=0, radius=0)
+            with TestClient(app) as client:
+                empty = client.get(prefix+'nearby', params={**query, 'ox':1e12, 'oy':0, 'oz':0})
+                self.assertEqual(empty.json()['sectors'], [])
+                self.assertEqual(evaluated, [])
+                manifest = client.get(prefix+'nearby', params=query).json()
+                self.assertEqual(evaluated, ['mercury'])
+                self.assertEqual([s['id'] for s in manifest['sectors']], ['solar:mercury'])
+                pin = {key: manifest[key] for key in ('jd_tdb', 'revision', 'temporal_revision')}
+                url = prefix+'sectors/solar:mercury'
+                frame = client.get(url, params=pin).json()
+                self.assertEqual(frame['hierarchy']['sectors'][0]['id'], 'solar:mercury')
+                self.assertEqual(frame['objects'][0]['position'], manifest['query']['anchor_position_km'])
+                self.assertEqual(evaluated, ['mercury'])
+                self.assertNotIn('sun_position_km', manifest)
+                with_sun = client.get(prefix+'nearby', params={**query, 'include_sun':True}).json()
+                sun = client.get(prefix+'objects/sun', params=pin).json()['objects'][0]['position']
+                self.assertEqual(with_sun['sun_position_km'], sun)
+                self.assertEqual(with_sun['objects'], [])
+                self.assertEqual(with_sun['sectors'], manifest['sectors'])
+                fixed_sun = client.get(prefix+'nearby', params={**query, 'ox':1e12, 'oy':0, 'oz':0, 'include_sun':True}).json()
+                self.assertEqual(fixed_sun['sun_position_km'], sun)
+                self.assertEqual(fixed_sun['sectors'], [])
+                build_real(path, bucket_days=16)
+                self.assertEqual(client.get(url, params=pin, headers={'If-None-Match':'*'}).status_code, 409)
+                fresh = client.get(url, params={'jd_tdb':TDB_START}).json()
+                self.assertNotEqual(fresh['temporal_revision'], frame['temporal_revision'])
+                self.assertEqual(fresh['objects'], frame['objects'])

@@ -7,7 +7,12 @@
 !data/*.py
 !data/catalog_config.json
 !data/ephemeris/
-!data/ephemeris/de440s.bsp
+!data/ephemeris/*.bsp
+!data/ephemeris/solar-registry.sqlite
+!data/visual/
+!data/visual/solar-visuals.sqlite
+!data/stellar/
+!data/stellar/bright-stars.sqlite
 !data/bootstrap/
 !data/bootstrap/catalog.sqlite
 !data/bootstrap/catalog.sqlite.manifest.json

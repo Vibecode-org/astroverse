@@ -1,9 +1,13 @@
-# Физический L0/L1 и CPU/GPU-бюджеты
+# Физический LOD и CPU/GPU-бюджеты
 
 `physical/sectorFrame.js` — проверка/сборка кадра; `sectorManager.js` —
 HTTP/admission/отмена; `physicalLayer.js` — GPU slots/LOD/picking.
 `positions/1` centers сохраняются; [единицы/иерархия](HIERARCHY.md).
 Legacy `scene/lodController.js`, `lodPicking.js`, `lodDetailedMeshes.js` — отдельный путь.
+
+Ниже приведён прежний режим маркеров, который используется для synthetic.
+Штатная солнечная сцена использует угловой размер и модели SQLite.
+[LOD, освещение и ресурсные пределы штатной сцены](PLANET_VISUALS.md).
 
 L0 — диск5CSSpx, L1 — кольцо15CSSpx с учётом DPR: маркеры, не измеренные радиусы.
 L1 enter≤20render units(2e6km), exit≥28(2.8e6km),
@@ -48,4 +52,4 @@ rebase компенсируется renderShift; canonical Float64 неизме�
 Общий deadline manager/renderer2ms между RAF; hidden-tab timeout32ms,
 scheduler.yield или timer fallback. Операция/GC может превысить deadline.
 Массовый real streaming/временной индекс/L2/поверхности открыты.
-Команды — [tests/README](../tests/README.md), измерения — [HISTORY](HISTORY.md).
+Команды — [tests/README](../tests/README.md), измерения — [TEST_COVERAGE](TEST_COVERAGE.md).

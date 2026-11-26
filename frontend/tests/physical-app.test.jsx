@@ -63,6 +63,158 @@ describe('physical experience',()=>{
     }
     expect(mocks.card).not.toHaveBeenCalled();
   });
+  it('loads a pinned solar registry across pages and focuses a moon retrieved by search', async()=>{
+    const mars={id:'mars',name:'Марс',kind:'planet',color:'#ffffff',parent_id:'sun'};
+    const phobos={id:'moon-mars-i',name:'Phobos',kind:'moon',color:'#ffffff',parent_id:'mars'};
+    const sun={...registry.objects[0],kind:'star'};
+    const first=[mars,...Array.from({length:127},(_,i)=>({id:`moon-${i}`,name:`Satellite ${i}`,kind:'moon'}))];
+    const page={version:'sources/1',profile:'solar-verified',total:130,revision:'solar-revision'};
+    vi.stubGlobal('fetch',vi.fn(async path=>{
+      if (path==='/api/health') return {ok:true,json:async()=>({objects:3471})};
+      if (path.startsWith('/api/search')) return {ok:false,status:503};
+      const params=new URL(path,'http://localhost').searchParams;
+      const rows=params.has('q')?[phobos]:params.has('offset')?[sun,phobos]:first;
+      return {ok:true,json:async()=>({...page,objects:rows,next_offset:rows===first?128:null})};
+    }));
+    render(<PhysicalApp/>);
+    await screen.findByText(/В реестре положений: 130 тел/);
+    expect(fetch.mock.calls.map(([path])=>path)).toContain('/api/sources/v1/objects?limit=128&revision=solar-revision&offset=128');
+    fireEvent.click(screen.getByText('Обзор системы'));
+    expect(mocks.scene.centerId).toBe('sun');
+    fireEvent.change(screen.getByLabelText('Поиск по всему каталогу'),{target:{value:'Phobos'}});
+    fireEvent.click(await screen.findByText('Phobos'));
+    expect(mocks.scene.centerId).toBe(phobos.id);
+    expect(mocks.scene.overview).toBe(false);
+    expect(screen.getByText('Родительское тело: Марс')).toBeTruthy();
+  });
+  it('uses the presented frame for a Sun picked without changing the free-flight anchor', async()=>{
+    const revision = 'solar-revision';
+    const sun = { id: 'sun', name: 'Солнце', kind: 'star', target: 10 };
+    const earth = { id: 'earth', name: 'Земля', kind: 'planet', target: 399 };
+    const first = { registry_revision: revision, evaluated_at: '2026-11-06T00:00:00Z',
+      objects: [{ id: 'earth', position: [1, 2, 3] }], sunPositionKm: [10, 20, 30] };
+    const second = { ...first, evaluated_at: '2026-11-06T00:00:01Z', sunPositionKm: [40, 50, 60] };
+    const response = value => ({ ok: true, json: async () => value });
+    mocks.positions = { frame: first, error: null };
+    vi.stubGlobal('fetch', vi.fn(async path => {
+      if (path === '/api/health') return response({ objects: 3471 });
+      if (path.startsWith('/api/sources/')) {
+        return response({ version: 'sources/1', profile: 'solar-verified', revision, objects: [sun, earth] });
+      }
+      return response({ version: 'visuals/1', registry_revision: revision, sources: [], objects: [sun, earth] });
+    }));
+    const view = render(<PhysicalApp />);
+    await waitFor(() => expect(mocks.scene.bodyModels.get('sun')).toEqual(sun));
+    fireEvent.click(screen.getByRole('button', { name: 'Свободный полёт' }));
+    act(() => mocks.scene.onPick('sun'));
+    expect(mocks.scene.centerId).toBe('earth');
+    expect(mocks.scene.selectedId).toBe('sun');
+    expect(screen.queryByText(/ICRF XYZ, км/)).toBeNull();
+    act(() => mocks.scene.onPresented(first));
+    expect(screen.getByText('ICRF XYZ, км: 10.000, 20.000, 30.000')).toBeTruthy();
+    mocks.positions = { frame: second, error: null };
+    view.rerender(<PhysicalApp />);
+    expect(screen.queryByText(/ICRF XYZ, км/)).toBeNull();
+    act(() => mocks.scene.onPresented(second));
+    expect(screen.getByText('ICRF XYZ, км: 40.000, 50.000, 60.000')).toBeTruthy();
+  });
+  it('resolves either language to the same moon while keeping its namesake asteroid', async()=>{
+    const dione={id:'moon-saturn-iv',name:'Dione',kind:'moon',identity_type:'body_center',target:604,parent_id:'saturn'};
+    const saturn={id:'saturn',name:'Saturn',kind:'planet',target:699};
+    const russian={id:'dione',name:'Диона',kind:'moon',scale:'solar'};
+    const asteroid={id:'106_dione',name:'106 Dione',latin:'106 Dione',kind:'asteroid',scale:'solar'};
+    const response=data=>({ok:true,json:async()=>data});
+    vi.stubGlobal('fetch',vi.fn(async path=>{
+      const {pathname,searchParams}=new URL(path,'http://localhost');
+      const query=searchParams.get('q');
+      if (pathname==='/api/health') return response({objects:3471});
+      if (pathname==='/api/search') return response(query==='Диона'?[russian]:[russian,asteroid]);
+      const objects=query ? (query==='Dione'?[dione]:[]) : [dione,saturn];
+      return response({version:'sources/1',revision:'current',objects});
+    }));
+    render(<PhysicalApp/>);
+    const search=screen.getByLabelText('Поиск по всему каталогу');
+    fireEvent.change(search,{target:{value:'Диона'}});
+    await waitFor(()=>expect(document.querySelectorAll('.objectRow')).toHaveLength(1));
+    fireEvent.click(screen.getByRole('button',{name:/^Dione/}));
+    expect(mocks.scene.centerId).toBe(dione.id);
+    expect(screen.getByText('Родительское тело: Saturn')).toBeTruthy();
+    expect(mocks.card).not.toHaveBeenCalled();
+    fireEvent.change(search,{target:{value:'Dione'}});
+    await screen.findByRole('button',{name:/^106 Dione/});
+    expect(screen.getAllByRole('button',{name:/^Dione/})).toHaveLength(1);
+    expect(screen.queryByRole('button',{name:/^Диона/})).toBeNull();
+    expect(mocks.scene.bodies.filter(row=>row.id===dione.id)).toHaveLength(1);
+    fireEvent.click(screen.getByRole('button',{name:/^106 Dione/}));
+    expect(mocks.card.mock.calls[0][0]).toBe(asteroid.id);
+    expect(mocks.scene.centerId).toBe(dione.id);
+  });
+  it('shows one catalog card for numbered Ceres without granting it a physical focus', async()=>{
+    const curated={id:'ceres',name:'Церера',kind:'dwarf_planet',scale:'solar'};
+    const numbered={id:'1_ceres',name:'1 Ceres',latin:'1 Ceres',kind:'asteroid',scale:'solar'};
+    const response=data=>({ok:true,json:async()=>data});
+    vi.stubGlobal('fetch',vi.fn(async path=>{
+      const {pathname,searchParams}=new URL(path,'http://localhost');
+      const query=searchParams.get('q');
+      if (pathname==='/api/health') return response({objects:3471});
+      if (pathname==='/api/search') return response(query==='ceres'?[numbered,curated]:[numbered]);
+      return response({...registry,objects:query?[]:registry.objects});
+    }));
+    render(<PhysicalApp/>);
+    const search=screen.getByLabelText('Поиск по всему каталогу');
+    fireEvent.change(search,{target:{value:'ceres'}});
+    fireEvent.click(await screen.findByRole('button',{name:/^Церера/}));
+    expect(screen.queryByRole('button',{name:/^1 Ceres/})).toBeNull();
+    expect(mocks.card.mock.calls[0][0]).toBe(curated.id);
+    expect(mocks.scene.selectedId).toBe(curated.id);
+    fireEvent.change(search,{target:{value:'1 Ceres'}});
+    fireEvent.click(await screen.findByRole('button',{name:/^1 Ceres/}));
+    expect(mocks.card.mock.calls[1][0]).toBe(numbered.id);
+    expect(mocks.scene.selectedId).toBe(curated.id);
+    expect(mocks.scene.centerId).toBe('earth');
+  });
+  it('binds visual models to the same registry, discards stale fetches and keeps positions on a visual failure', async()=>{
+    const first = 'solar-first', second = 'solar-second';
+    const earth = {id:'earth',name:'Земля',target:399,kind:'planet'};
+    const sha256 = 'a'.repeat(64);
+    const model = {id:'earth',target:399,shape:{axes_km:[6378,6378,6357]},size:{mean_radius_km:6371},
+      orientation:{kind:'iau_pck',pole_ra_deg:[0],pole_dec_deg:[90],prime_meridian_deg:[0],phase_angles_deg:[[0,1]],
+        phase_ra_deg:[1],phase_dec_deg:[0],phase_meridian_deg:[0]},
+      surface:{url:`/planet-textures/${sha256}/earth.jpg`,sha256,source_id:'earth-map'}};
+    let release = first, resolveFirst, firstSignal;
+    const position = {objects:[{id:'earth',position:[1,2,3]}],registry_revision:first};
+    const response = data => ({ok:true,json:async()=>data});
+    mocks.positions = {frame:position,error:null};
+    vi.stubGlobal('fetch',vi.fn(async (path, {signal})=>{
+      if (path==='/api/health') return response({objects:3471});
+      if (path.startsWith('/api/sources/')) return response({version:'sources/1',profile:'solar-verified',
+        total:1,revision:release,objects:[earth]});
+      if (release===first) {
+        firstSignal = signal;
+        return new Promise(done=>{resolveFirst=done;});
+      }
+      return response({version:'visuals/1',registry_revision:second,objects:[model],
+        sources:[{id:'earth-map',url:'https://maps.example/earth',title:'Earth map'}]});
+    }));
+    const view = render(<PhysicalApp/>);
+    await waitFor(()=>expect(resolveFirst).toBeTypeOf('function'));
+    release = second;
+    mocks.positions = {frame:{...position,registry_revision:second},error:null};
+    view.rerender(<PhysicalApp/>);
+    await waitFor(()=>expect(mocks.scene.bodyModels.get('earth')).toEqual(model));
+    expect(firstSignal.aborted).toBe(true);
+    await act(async()=>resolveFirst(response({version:'visuals/1',registry_revision:first,objects:[],sources:[]})));
+    fireEvent.click(screen.getByRole('button',{name:/Земля/}));
+    expect(screen.getByRole('link',{name:'Earth map'}).getAttribute('href')).toBe('https://maps.example/earth');
+    expect(screen.getByText(/Средний радиус/)).toBeTruthy();
+
+    release = 'solar-third';
+    mocks.positions = {frame:{...position,registry_revision:release},error:null};
+    view.rerender(<PhysicalApp/>);
+    await screen.findByText(/Модели поверхности не соответствуют реестру/);
+    expect(mocks.scene.frame).toBe(mocks.positions.frame);
+    expect(mocks.scene.bodyModels.size).toBe(0);
+  });
   it('finds unloaded cards through sectors, keeps them unknown and cancels old selections',async()=>{
     render(<PhysicalApp/>);
     fireEvent.change(screen.getByLabelText('Поиск по всему каталогу'),{target:{value:'remote'}});

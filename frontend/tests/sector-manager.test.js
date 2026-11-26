@@ -7,6 +7,14 @@ const frame=(id='a')=>({version:'positions/1',revision:'r',registry_revision:'re
  reference_system:'ICRF',origin:'solar_system_barycenter',unit:'km',time_scale:'TDB',sectors:[{id,origin_km:[0,0,0]}],systems:[{id:id+'sys',sector_id:id,offset_km:[0,0,0]}],bodies:[{id,system_id:id+'sys',offset_km:[1,2,3]}]}});
 const manifest=(ids=['a','b','c'])=>{const f=frame();delete f.hierarchy;return {...f,objects:[],sectors:ids.map(id=>({id,revision:'r'}))};};
 const reply=(body,status=200)=>({ok:status===200,status,json:async()=>body});
+it('keeps discovery local until the initial Earth camera supplies its neighborhood',async()=>{
+ const fetcher=vi.fn(async()=>reply(manifest([])));
+ const manager=new PhysicalSectorManager({fetcher});
+ await manager.load({milliseconds});
+ expect(new URL(fetcher.mock.calls[0][0], 'https://example.invalid').searchParams.get('radius')).toBe('3000000');
+ await manager.load({milliseconds, anchor:'sun', neighborhood:{offset:[0,0,0],radius:5e9}});
+ expect(new URL(fetcher.mock.calls[1][0], 'https://example.invalid').searchParams.get('radius')).toBe('5000000000');
+});
 it('creates diagnostic UUIDs when randomUUID is unavailable on an HTTP LAN origin',()=>{
  const original=globalThis.crypto;
  vi.stubGlobal('crypto',{getRandomValues:original.getRandomValues.bind(original)});
@@ -211,4 +219,50 @@ it('rejects reservation before crossing a byte budget and marks it terminal',asy
  const m=new PhysicalSectorManager({fetcher:provider(),limits:{decoded:100}});
  await expect(m.load({milliseconds,retainPrevious:true})).rejects.toMatchObject({permanent:true});
  expect(m.inspect()).toMatchObject({requests:0,peakDecoded:0,decoded:0});
+});
+
+it.each(['wrong count', 'oversized count', 'different kernel'])('rejects a selective manifest with %s before publication',async kind=>{
+  const fetcher=provider((body,url)=>{
+    if(url.includes('nearby?'))for(const sector of body.sectors)sector.object_count=kind==='oversized count'?129:1;
+    else if(kind==='wrong count'){body.objects=[];body.hierarchy.bodies=[];}
+    else body.coordinates={...body.coordinates,kernel_sha256:'different'};
+    return body;
+  });
+  const manager=new PhysicalSectorManager({fetcher});
+  await expect(manager.load({milliseconds})).rejects.toThrow();
+  expect(manager.inspect()).toMatchObject({published:0,residentObjects:0,pending:0,queue:0,active:0});
+});
+
+it('keeps only the latest selected center and anchor chart when an old camera/time request finishes late',async()=>{
+  let finishOld;
+  const oldMs=milliseconds,newMs=milliseconds-86400000;
+  const fetcher=vi.fn(async url=>{
+    const parsed=new URL(url,'http://test');
+    const time=Date.parse(parsed.searchParams.get('at')),old=time===oldMs;
+    const sector=old?'solar:moon':'solar:mercury',id=old?'moon':'mercury';
+    const manifestRequest=parsed.pathname.endsWith('/nearby');
+    const center=[old?1e8:1e8+20000,10,20];
+    const response=manifestRequest?manifest([sector]):frame(sector);
+    Object.assign(response,{evaluated_at:new Date(time).toISOString(),jd_tdb:2461350+(time-oldMs)/86400000,
+      temporal_revision:'selective-1'});
+    if(manifestRequest){
+      response.query={anchor:'earth',anchor_position_km:center};
+      return reply(response);
+    }
+    response.objects[0].id=id;
+    Object.assign(response.hierarchy,{evaluated_at:response.evaluated_at,jd_tdb:response.jd_tdb});
+    response.hierarchy.bodies[0].id=id;
+    if(old)return new Promise(resolve=>{finishOld=()=>resolve(reply(response));});
+    return reply(response);
+  });
+  const m=new PhysicalSectorManager({fetcher});
+  const old=m.load({milliseconds:oldMs,neighborhood:{offset:[0,0,0],radius:5e5}}).catch(e=>e);
+  await vi.waitFor(()=>expect(finishOld).toBeTypeOf('function'));
+  const current=await m.load({milliseconds:newMs,neighborhood:{offset:[-1e8,0,0],radius:1e4}});
+  finishOld();
+  expect((await old).name).toBe('AbortError');
+  expect(current.objects.map(b=>b.id)).toEqual(['mercury']);
+  expect(current.query.anchor_position_km).toEqual([1e8+20000,10,20]);
+  expect(current.hierarchy.bodies[0].id).toBe('mercury');
+  expect(m.inspect()).toMatchObject({published:1,residentObjects:1,pending:0,active:0});
 });

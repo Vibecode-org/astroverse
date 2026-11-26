@@ -4,6 +4,7 @@ import os
 import sqlite3
 import sys
 import unittest
+from pathlib import Path
 from unittest.mock import patch
 
 from backend import entrypoint
@@ -44,6 +45,42 @@ class EntrypointTests(unittest.TestCase):
             self.assertEqual(entrypoint.main(), 1)
         self.runtime.assert_not_called()
         self.execute.assert_not_called()
+
+    def test_incomplete_remote_pin_prevents_api(self):
+        os.environ['ASTROVERSE_RELEASE_BASE_URL'] = 'https://objects.example/release'
+        with self.assertLogs(entrypoint.LOG, level='ERROR'):
+            self.assertEqual(entrypoint.main(), 1)
+        self.execute.assert_not_called()
+
+    def test_remote_release_configures_readonly_startup(self):
+        from data.remote_release import CATALOG, TEMPORAL
+        from data.source_registry import REGISTRY
+
+        folder = Path('/tmp/release-cached')
+        models = [REGISTRY.model(REGISTRY.object(body_id)['model_id']) for body_id in REGISTRY.targets]
+        files = {model['asset']: {'sha256': model['sha256']} for model in models}
+        for prebuilt_index in (False, True):
+            with self.subTest(prebuilt_index=prebuilt_index):
+                entries = dict(files)
+                if prebuilt_index:
+                    entries[TEMPORAL] = {}
+                with patch.dict(os.environ, {'ASTROVERSE_RELEASE_BASE_URL':'https://objects.example/release',
+                                              'ASTROVERSE_RELEASE_MANIFEST_SHA256':'e'*64,
+                                              'ASTROVERSE_REAL_TEMPORAL_PATH':'old.sqlite'}), \
+                     patch('data.remote_release.materialize', return_value=(folder, entries)) as stage, \
+                     patch('data.bootstrap_catalog.verify_bootstrap') as verify, \
+                     patch('data.solar_visuals.payload') as visuals:
+                    entrypoint.configure_remote_release()
+                    self.assertEqual(os.environ['ASTROVERSE_CATALOG_MODE'], 'published')
+                    self.assertEqual(os.environ['ASTROVERSE_SECTOR_PATH'], str(folder/CATALOG))
+                    self.assertEqual(os.environ.get('ASTROVERSE_REAL_TEMPORAL_PATH'),
+                                     str(folder/TEMPORAL) if prebuilt_index else None)
+                    stage.assert_called_once()
+                    verify.assert_called_once()
+                    visuals.assert_called_once()
+                    stage.return_value = (folder, {})
+                    with self.assertRaisesRegex(ValueError, 'kernels do not match'):
+                        entrypoint.configure_remote_release()
 
 
 if __name__ == "__main__":

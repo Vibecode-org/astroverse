@@ -1,5 +1,6 @@
 """Bounded temporal index and immutable-publication regression checks."""
 import json
+import os
 import math
 from pathlib import Path
 import sqlite3
@@ -7,6 +8,7 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
+from data.real_temporal import CORE_IDS, OBJECTS, PROFILE, SECTORS, build_real, source_page
 from data.temporal_index import (TemporalIndex, build_synthetic, ensure_real,
                                  EPOCH_JD, MAX_MEMBERS, MAX_SECTORS, normalize_time)
 
@@ -83,18 +85,7 @@ class TemporalIndexTests(unittest.TestCase):
                     self.assertNotEqual(new.metadata['revision'], old_revision)
                     self.assertIsNotNone(new.object('synthetic-0000128'))
 
-    def test_real_candidates_are_unconditional_five_and_time_is_validated(self):
-        with tempfile.TemporaryDirectory() as temp:
-            path = Path(temp)/'real.sqlite'
-            index = ensure_real(path)
-            self.assertEqual(ensure_real(path).metadata, index.metadata)
-            with index.snapshot() as snapshot:
-                for center in ([0, 0, 0], [1e12, 1e12, 1e12]):
-                    self.assertEqual(snapshot.candidates(center, 0, EPOCH_JD),
-                                     [{'id':'solar:verified','object_count':5}])
-                self.assertEqual(len(snapshot.members('solar:verified')), 5)
-                with self.assertRaises(ValueError):
-                    snapshot.candidates([0, 0, 0], 0, 0)
+    def test_time_is_validated(self):
         for arguments in ({}, {'at':'now'}, {'jd_tdb':float('nan')},
                           {'at':'2026-01-01T00:00:00Z','jd_tdb':EPOCH_JD}):
             with self.assertRaises(ValueError):
@@ -102,3 +93,116 @@ class TemporalIndexTests(unittest.TestCase):
         jd, at = normalize_time(at='2026-01-01T00:00:00Z')
         self.assertTrue(math.isfinite(jd))
         self.assertEqual(at,'2026-01-01T00:00:00+00:00')
+
+
+
+class RealTemporalPublicationTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        temp = tempfile.TemporaryDirectory()
+        cls.addClassCleanup(temp.cleanup)
+        cls.original = Path(temp.name) / 'original.sqlite'
+        cls.index = ensure_real(cls.original)
+        cls.bytes = cls.original.read_bytes()
+
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.path = Path(temp.name) / 'real.sqlite'
+        self.path.write_bytes(self.bytes)
+
+    def test_reopen_is_read_only_and_real_query_reads_one_bucket(self):
+        with patch('data.de440_bounds.iter_bounds', side_effect=AssertionError('unexpected regeneration')):
+            index = ensure_real(self.path)
+        self.assertEqual(index.metadata, self.index.metadata)
+        self.assertEqual(self.path.read_bytes(), self.bytes)
+        with index.snapshot() as snapshot:
+            self.assertEqual([r['id'] for r in snapshot.members('solar:verified')], list(CORE_IDS))
+            for oid in CORE_IDS:
+                self.assertEqual([r['id'] for r in snapshot.members('solar:' + oid)], [oid])
+            for oid, sid in zip(OBJECTS, SECTORS):
+                self.assertEqual(snapshot.object(oid)['sector_id'], sid)
+            statements = []
+            snapshot.db.set_trace_callback(statements.append)
+            self.assertEqual(snapshot.candidates([1e12]*3, 1, EPOCH_JD), [])
+            self.assertEqual(len(statements), 1)
+            self.assertIn('WHERE bucket=', statements[0])
+            with self.assertRaises(ValueError):
+                snapshot.candidates([0]*3, 1, index.metadata['interval'][1])
+
+    def test_real_republication_revisions_reader_isolation_and_failure(self):
+        current = ensure_real(self.path)
+        with current.snapshot() as old:
+            revision = old.metadata['temporal_revision']
+            old_candidates = old.candidates([0]*3, 1e12, EPOCH_JD)
+            new = build_real(self.path, bucket_days=16)
+            self.assertEqual(old.metadata['temporal_revision'], revision)
+            self.assertEqual(old.candidates([0]*3, 1e12, EPOCH_JD), old_candidates)
+            with current.snapshot() as reopened:
+                self.assertEqual(reopened.metadata, new.metadata)
+                self.assertNotEqual(reopened.metadata['temporal_revision'], revision)
+                self.assertEqual(reopened.metadata['revision'], old.metadata['revision'])
+        stable = self.path.read_bytes()
+        with patch('data.real_temporal.KERNEL_PATH', self.path):
+            with self.assertRaisesRegex(ValueError, 'checksum'):
+                ensure_real(self.path)
+
+        with patch('data.de440_bounds.iter_bounds', return_value=iter([])):
+            with self.assertRaisesRegex(ValueError, 'incomplete'):
+                build_real(self.path)
+        self.assertEqual(self.path.read_bytes(), stable)
+        self.assertEqual(ensure_real(self.path).metadata, new.metadata)
+        self.assertFalse(list(self.path.parent.glob('*.tmp')))
+
+    def test_corrupt_bucket_missing_bounds_or_identity_fails_closed(self):
+        index = ensure_real(self.path)
+        for sql, value in [
+            ('UPDATE real_buckets SET proof=zeroblob(length(proof)) WHERE bucket=0', None),
+            ('UPDATE real_buckets SET payload=zeroblob(length(payload)) WHERE bucket=0', None),
+            ('UPDATE real_buckets SET payload=(SELECT payload FROM real_buckets WHERE bucket=1) WHERE bucket=0', None),
+            ('DELETE FROM real_buckets WHERE bucket=0', None),
+            ('UPDATE bodies SET sector_id=? WHERE n=0', 'solar:earth'),
+            ("UPDATE metadata SET value=? WHERE key='bounds_root'", json.dumps('a'*64)),
+            ("UPDATE metadata SET value=? WHERE key='algorithm'", json.dumps('stale')),
+        ]:
+            with self.subTest(sql=sql):
+                self.path.write_bytes(self.bytes)
+                with sqlite3.connect(self.path) as db:
+                    db.execute(sql, (value,) if value is not None else ())
+                with self.assertRaises(ValueError):
+                    ensure_real(self.path)
+                with self.assertRaises(ValueError):
+                    with index.snapshot() as snapshot:
+                        snapshot.candidates([0]*3, 1, index.metadata['interval'][0])
+
+    @unittest.skipUnless(PROFILE == 'real-solar', 'requires the installed expanded publication')
+    def test_persisted_solar_sources_page_and_reject_damage(self):
+        index = ensure_real(self.path)
+        with index.snapshot() as snapshot:
+            page = source_page(snapshot.db, snapshot.metadata, 0, 2, '')
+            self.assertEqual(page['profile'], 'solar-verified')
+            self.assertEqual(page['total'], len(OBJECTS))
+            self.assertEqual(page['next_offset'], 2)
+            self.assertEqual([row['id'] for row in page['objects']], list(CORE_IDS[:2]))
+            moon = source_page(snapshot.db, snapshot.metadata, 0, 128, 'ЛУНА')
+            self.assertEqual(moon['objects'][0]['parent_id'], 'earth')
+        with sqlite3.connect(self.path) as db:
+            db.execute("UPDATE source_bodies SET record='{}' WHERE id='moon'")
+        with self.assertRaisesRegex(ValueError, 'persisted solar source'):
+            ensure_real(self.path)
+        with index.snapshot() as snapshot, self.assertRaisesRegex(ValueError, 'invalid solar source'):
+            source_page(snapshot.db, snapshot.metadata, 0, 128, 'ЛУНА')
+
+    def test_missing_selected_publication_and_wrong_live_profile(self):
+        index = ensure_real(self.path)
+        self.path.unlink()
+        with patch.dict(os.environ, {'ASTROVERSE_REAL_TEMPORAL_PATH': str(self.path)}):
+            with self.assertRaises(sqlite3.Error):
+                ensure_real()
+            self.assertFalse(self.path.exists())
+        build_synthetic(self.path, 1)
+        with self.assertRaises(ValueError):
+            with index.snapshot():
+                self.fail('live profile substitution accepted')
+        with self.assertRaises(ValueError):
+            build_real(self.path)

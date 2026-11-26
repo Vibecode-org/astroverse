@@ -1,39 +1,56 @@
 # Источники и `sources/1`
 
-[data/source_registry.py](../data/source_registry.py) — явный opt-in:
-Sun 10, Earth 399, Moon 301, Mercury 199, Venus 299, offline DE440s.
-BSP discovery не расширяет состав; body_center ≠ barycenter; NAIF 0…9 — барицентры.
-[Физический/API-контракт](COORDINATES.md), [аудит и пробелы](SOURCE_AUDIT.md).
+`data/source_registry.py` читает закреплённый SQLite-реестр 463 центров.
+Пять исходных центров используют DE440s: Солнце 10, Земля 399, Луна 301,
+Меркурий 199, Венера 299. Остальные берутся из явных цепочек планетных SPK.
+Планетные центры и барицентры NAIF 0…9 имеют разные идентичности. Реестр
+фиксирует `id`, `target`, `parent_id`, `identity_type` и модель. Для модели
+указаны поставщик, solver, URL, хеш файла, frame, origin, unit, time scale
+и интервалы. `provider_revision` закрепляет SHA-256 актива.
+`source_epoch` и абсолютная `accuracy` остаются `null`.
+[Покрытие и версии по телам](reports/solar_system_verified_publication.json)
 
-Объект: id/target/identity_type/model_id/name/kind/color. Модель: provider/model,
-revision/solver/asset/SHA-256/URL, frame/axes/origin/unit/time_scale/интервалы.
-provider_revision=asset-sha256-… — версия актива; source_epoch/accuracy=null.
-Известная эпоха/ковариация пока не поддержаны. Реестр immutable;
-SHA-256 включает состав/порядок/метаданные, дубликаты identity отвергаются.
+`GET /api/sources/v1/objects` возвращает `version`, `revision`, `objects`,
+`models`, `total`, `next_offset` (`null` на последней странице). Параметры
+`limit` 1…128, `offset` 0…1000000, `q` до 128 символов (подстрока ID или имени
+без учёта регистра), `revision` до 64. `total` относится ко всему реестру.
+Страница до 256 KiB, объект до 1024 Б, модель до 8192 Б, до 128 моделей.
+Неверные параметры дают 422, превышение размера 413, конфликт ревизии 409
+до проверки ETag. Positions revision связывает SHA реестра с `hierarchy1-ssb1`.
+`positions/1` публикует ссылку на capabilities и ограниченное превью ID.
+[Контракты координат](COORDINATES.md)
 
-`GET /api/sources/v1/objects?limit=128&offset=0&q=moon&revision={sha256}`
-→ version/revision/objects/models/total/next_offset (в конце null).
-q — case-insensitive substring ID/имени; offset в фильтре, total всего реестра.
-limit 1…128, offset 0…1000000, q ≤128, revision ≤64 символов.
-422 неверные параметры; 413 страница >256 KiB; 409 stale revision до ETag;
-304 без тела; Cache-Control: public,max-age=0,must-revalidate.
-Объект ≤1024 Б, модель ≤8192 Б, ≤128 моделей. Positions revision:
-`positions1-{registry_sha256}-hierarchy1-ssb1`, отдельно registry_revision;
-contract содержит supported_ids_total/capabilities_url и первые ≤128 supported_ids.
-Frontend: первая страница/последний поиск. Backend: резидентный реестр, линейный
-поиск; дисковый реестр моделей/обновление без рестарта открыты.
+## Численная сверка и время
 
-`data/import_sbdb.py`: opt-in [SBDB Query API v1.0](https://ssd-api.jpl.nasa.gov/doc/sbdb_query.html),
-full_name/pdes/a/per/diameter = имя/identity/AU/days/km. Невалидные числа — отказ,
-null сохраняется; неполная орбита не даёт positions. Один ограниченный ответ,
-count/fields/signature/полнота JSON проверяются; без paging/resume, повтор с начала,
-pin SHA-256. ID/owned deletes/manifest — [SECTORS](SECTORS.md).
+[100 векторов Horizons DE441](../tests/fixtures/horizons_centers.json) содержат
+20 дат на каждый из первых пяти центров. Параметры ICRF/`500@0`/KM-S/TDB,
+`VEC_CORR=NONE`, `REF_PLANE=FRAME`. Максимальное 3D-расхождение DE440s с ними
+составило 0,002420538 км при регрессионном допуске 1 км. Для расширенной
+публикации проверено 1928 векторов Horizons и один отдельный центр по CSPICE.
+[Приёмка](TEST_COVERAGE.md)
 
-Цель — все известные тела на дату обновления. Учёт по источнику: дата/ревизия,
-доступный/импортированный объём, фильтры/лимиты/пробелы, aliases; TOP не полнота.
-Рабочие body/model данные — в БД; Python opt-in реестр переходный.
-[SQLite startup](STARTUP.md) работает offline. BSP — отдельный
-версионированный ресурс модели; кэш учитывает model/revision/time/frame.
-Автообновления после
-валидации открыты: неполный импорт не удаляет пропуски, ошибка сохраняет публикацию.
-[Этапы](../ROADMAP.md).
+UTC ограничен `[2000-01-01, 2027-06-28)` по таблице високосных секунд Skyfield
+1.53 и сроку действия таблицы IERS. IERS C72 исключает вставку в декабре
+2026. JD TDB ограничен `[2451544.5, 2462502.5)`.
+[Бюллетень](https://hpiers.obspm.fr/iers/bul/bulc/bulletinc.72) ·
+[Таблица IERS](https://hpiers.obspm.fr/iers/bul/bulc/Leap_Second.dat) ·
+[Зафиксированные даты и offsets](../tests/fixtures/utc_leap_support.json)
+
+## Справочные источники
+
+| Источник seed (аудит 2026-11-06, всего 3471) | Пробел |
+|---|---|
+| NASA Exoplanet Archive, 2733 | RA/Dec и расстояние системы, без полной астрометрии и орбиты планеты |
+| NASA JPL SBDB, 400 | `a` и `per`, без полного набора элементов и эпохи |
+| Messier / Caldwell, 110 / 109 | Без первичной строки с frame, эпохой и ошибкой |
+| NASA JPL Horizons, 80 | Справочные метки без сохранённого timed vector |
+| Остальные, 39 | Атрибуции или записи без подтверждённой астрометрии |
+
+`data/import_sbdb.py` проверяет полноту одного ограниченного ответа и пишет
+карточки с provenance в SQLite. `full_name`, `pdes`, `a`, `per`, `diameter`
+дают имя, identity, AU, days и km. При повторе ответ читается с начала.
+Неполные элементы сохраняют `null`. Учёт обновлений ведётся по ревизии,
+доступному и импортированному объёму, фильтрам, пробелам и алиасам.
+[SBDB API](https://ssd-api.jpl.nasa.gov/doc/sbdb_query.html) ·
+[Поля NEA](https://exoplanetarchive.ipac.caltech.edu/docs/API_PS_columns.html) ·
+[Публикация](SECTORS.md) · [Звёздный каталог](STELLAR_SKY.md)

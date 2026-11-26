@@ -10,9 +10,16 @@ from fastapi.responses import Response
 from data.physical_hierarchy import attach_hierarchy
 from data.temporal_index import MAX_BYTES, MAX_MEMBERS, MAX_SECTORS, normalize_time
 
+SKY_BODY_IDS = ('mercury', 'venus', 'earth', 'moon', 'mars', 'jupiter', 'saturn', 'uranus', 'neptune')
+
 
 def install_temporal_api(router, etag_matches, work, get_index, compute):
     def reply(request, result):
+        coordinates = result['coordinates']
+        if coordinates.get('kernel_sha256_scope') == 'de440s_base':
+            # Position responses retain the original capability preview. The
+            # contract and paged registry expose the expanded membership.
+            result['coordinates'] = dict(coordinates, supported_ids=coordinates['supported_ids'][:5])
         payload = json.dumps(result, separators=(',', ':'), allow_nan=False).encode()
         if len(payload) > MAX_BYTES:
             raise HTTPException(413, 'Temporal position response byte budget exceeded')
@@ -43,10 +50,13 @@ def install_temporal_api(router, etag_matches, work, get_index, compute):
 
     def frame(snapshot, rows, at, jd_tdb, jd, evaluated_at, sector, cancelled):
         metadata = snapshot.metadata
-        if metadata['profile'] == 'real-five':
+        if metadata['profile'] != 'synthetic-affine':
             result = compute(at, jd_tdb, [row['id'] for row in rows], cancelled)
             if result['revision'] != metadata['revision'] or result['registry_revision'] != metadata['registry_revision']:
                 raise ValueError('temporal publication and verified solver revisions differ')
+            if result['sector'] != sector:
+                result['sector'] = sector
+                attach_hierarchy(result)
         else:
             result = attach_hierarchy({'version': 'positions/1', 'revision': metadata['revision'],
                     'registry_revision': metadata['registry_revision'], 'coordinates': metadata['coordinates'],
@@ -79,7 +89,8 @@ def install_temporal_api(router, etag_matches, work, get_index, compute):
                      at: str | None = Query(None, max_length=64), jd_tdb: float | None = None,
                      revision: str | None = Query(None, max_length=256),
                      temporal_revision: str | None = Query(None, max_length=256),
-                     ox: float | None = None, oy: float | None = None, oz: float | None = None):
+                     ox: float | None = None, oy: float | None = None, oz: float | None = None,
+                     include_sun: bool = False, include_sky: bool = False):
         if len(anchor) > 512 or any(not math.isfinite(v) or abs(v) > 1e13 for v in (dx, dy, dz, radius)) or radius < 0:
             raise HTTPException(422, 'Invalid physical neighborhood')
         fixed = None if all(v is None for v in (ox, oy, oz)) else [ox, oy, oz]
@@ -95,43 +106,58 @@ def install_temporal_api(router, etag_matches, work, get_index, compute):
                     anchor_row = snapshot.object(anchor)
                     if anchor_row is None:
                         raise HTTPException(422, 'Unsupported physical anchor')
-                    if fixed is not None:
-                        origin = fixed
-                    else:
-                        anchor_frame = frame(snapshot, [anchor_row], at, jd_tdb, jd, evaluated_at, 'anchor', cancelled)
-                        origin = anchor_frame['objects'][0]['position']
-                        if origin is None:
-                            raise HTTPException(422, 'Anchor position unknown')
+                    metadata = snapshot.metadata
+                    real_solar = metadata['profile'] == 'real-solar'
+                    with_sky = include_sky and real_solar
+                    with_sun = (include_sun or include_sky) and real_solar
+                    references = {} if fixed is not None else {anchor: anchor_row}
+                    extra_ids = ('sun',) if with_sun else ()
+                    if with_sky:
+                        extra_ids += SKY_BODY_IDS
+                    for body_id in extra_ids:
+                        if body_id not in references:
+                            references[body_id] = snapshot.object(body_id)
+                    reference_positions = {}
+                    if references:
+                        data = frame(snapshot, references.values(), at, jd_tdb, jd, evaluated_at, 'anchor', cancelled)
+                        reference_positions = {row['id']: row['position'] for row in data['objects']}
+                    origin = fixed if fixed is not None else reference_positions[anchor]
+                    if origin is None:
+                        raise HTTPException(422, 'Anchor position unknown')
                     center = [value + delta for value, delta in zip(origin, (dx, dy, dz))]
                     sectors = snapshot.candidates(center, radius, jd)
-                    # The real index intentionally admits all five centers. Only
-                    # their exact current-time AABB is used for spatial rejection.
-                    if snapshot.metadata['profile'] == 'real-five':
-                        rows = snapshot.members('solar:verified')
-                        result = frame(snapshot, rows, at, jd_tdb, jd, evaluated_at, 'solar:verified', cancelled)
-                        vectors = [row['position'] for row in result['objects'] if row['position'] is not None]
-                        lower = [min(v[a] for v in vectors) for a in range(3)]
-                        upper = [max(v[a] for v in vectors) for a in range(3)]
-                        delta = [max(lower[a]-center[a], 0, center[a]-upper[a]) for a in range(3)]
-                        sectors = ([{'id': 'solar:verified', 'object_count': len(rows), 'min': lower, 'max': upper}]
-                                   if math.hypot(*delta) <= radius else [])
-                        result['objects'] = []
-                        result.pop('hierarchy', None)
-                    else:
-                        metadata = snapshot.metadata
-                        result = {'version': 'positions/1', 'revision': metadata['revision'],
-                                  'temporal_revision': metadata['temporal_revision'], 'registry_revision': metadata['registry_revision'],
-                                  'coordinates': metadata['coordinates'], 'evaluated_at': evaluated_at,
-                                  'jd_tdb': jd, 'input_time_scale': 'UTC' if at is not None else 'TDB', 'objects': [], 'synthetic': True}
+                    result = {'version': 'positions/1', 'revision': metadata['revision'],
+                              'temporal_revision': metadata['temporal_revision'],
+                              'registry_revision': metadata['registry_revision'],
+                              'coordinates': metadata['coordinates'], 'evaluated_at': evaluated_at,
+                              'jd_tdb': jd, 'input_time_scale': 'UTC' if at is not None else 'TDB',
+                              'objects': []}
+                    if metadata['profile'] == 'synthetic-affine':
+                        result['synthetic'] = True
+                    if with_sun:
+                        sun = reference_positions['sun']
+                        if sun is None:
+                            raise ValueError('Missing verified illumination reference')
+                        result['sun_position_km'] = sun
+                    if with_sky:
+                        # These are fixed-size horizon references, independent
+                        # of the local sector selection and its residency.
+                        result['sky_positions_km'] = {body_id: reference_positions[body_id] for body_id in SKY_BODY_IDS
+                                                      if reference_positions[body_id] is not None}
                     for sector in sectors:
                         sector['revision'] = snapshot.metadata['revision']
                     result.update(sectors=sectors,
                                   query={'anchor': anchor, 'offset_km': [dx, dy, dz], 'radius_km': radius},
-                                  selection={'method': 'unconditional-five-exact-aabb' if snapshot.metadata['profile'] == 'real-five' else 'conservative-affine-swept-aabb',
+                                  selection={'method': {'real-five': 'de440s-record-envelopes',
+                                              'real-solar': 'solar-spk-record-envelopes',
+                                              'registry-aggregate': 'registry-aggregate',
+                                              'synthetic-affine': 'conservative-affine-swept-aabb'}[metadata['profile']],
                                              'false_positives_possible': True, 'max_sectors': MAX_SECTORS,
                                              'max_members_per_sector': MAX_MEMBERS, 'max_candidate_members': MAX_SECTORS*MAX_MEMBERS})
                     if fixed is not None:
                         result['query']['origin_km'] = fixed
+                    else:
+                        result['query']['anchor_position_km'] = origin
                     check_time(snapshot, jd)
                     check(snapshot, revision, temporal_revision, cancelled)
                     return reply(request, result)
@@ -177,7 +203,7 @@ def install_temporal_api(router, etag_matches, work, get_index, compute):
                     check_time(snapshot, jd)
                     check(snapshot, revision, temporal_revision, cancelled)
                     row = snapshot.object(object_id)
-                    if row is None and snapshot.metadata['profile'] == 'real-five':
+                    if row is None and snapshot.metadata['profile'] != 'synthetic-affine':
                         result = compute(at, jd_tdb, [object_id], cancelled)
                         result['temporal_revision'] = snapshot.metadata['temporal_revision']
                     elif row is None:
