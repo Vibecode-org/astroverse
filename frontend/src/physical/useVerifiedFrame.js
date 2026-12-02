@@ -1,16 +1,19 @@
 import { useEffect, useState, useRef } from 'react';
 
 import { PhysicalSectorManager, S100K_LIMITS } from './sectorManager.js';
+import { isRealRegistry } from './registry.js';
 
-export function useVerifiedFrame(simDate, neighborhood = null, anchor = 'earth', { continuous = false, generation = 0, profile = null, presentedFrame = null } = {}) {
+export function useVerifiedFrame(simDate, neighborhood = null, anchor = 'earth', {
+  continuous = false, generation = 0, profile = null, presentedFrame = null, narrowOverview = false,
+} = {}) {
   const largeSynthetic = profile === 'synthetic-s100k';
   const manager = useRef(null);
   if (!manager.current) manager.current = new PhysicalSectorManager({limits:largeSynthetic ? S100K_LIMITS : {}});
   useEffect(() => {manager.current.cancel(); manager.current = new PhysicalSectorManager({limits:largeSynthetic ? S100K_LIMITS : {}});}, [largeSynthetic]);
   const milliseconds = simDate.getTime();
   const neighborhoodKey = JSON.stringify(neighborhood);
-  const contextKey = JSON.stringify([neighborhoodKey, anchor, continuous, generation, profile]);
-  const solar = profile === 'solar-verified';
+  const contextKey = JSON.stringify([neighborhoodKey, anchor, continuous, generation, profile, narrowOverview]);
+  const solar = isRealRegistry(profile);
   // A camera move at the same date may keep the last whole scene resident.
   // Anchor, explicit date and playback changes still invalidate the old frame.
   const retentionKey = solar ? JSON.stringify([anchor, generation, continuous, continuous ? null : milliseconds]) : null;
@@ -45,7 +48,7 @@ export function useVerifiedFrame(simDate, neighborhood = null, anchor = 'earth',
     const load = async () => {
       const body = await manager.current.load({ milliseconds:requestedMilliseconds, neighborhood, anchor,
         signal:controller.signal, context:contextKey, retainPrevious:continuous || solar,
-        retentionContext:retentionKey, includeSun:solar });
+        retentionContext:retentionKey, includeSun:solar, narrowOverview });
       if (!cancelled) setState({ requested:requestedMilliseconds, contextKey, retentionKey, neighborhoodKey, anchor, frame:body, error:null });
     };
     load().catch(error => {

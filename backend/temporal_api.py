@@ -8,7 +8,7 @@ import time as clock
 from fastapi import HTTPException, Query, Request
 from fastapi.responses import Response
 from data.physical_hierarchy import attach_hierarchy
-from data.temporal_index import MAX_BYTES, MAX_MEMBERS, MAX_SECTORS, normalize_time
+from data.temporal_index import DISK_PROFILE, MAX_BYTES, MAX_MEMBERS, MAX_SECTORS, normalize_time
 
 SKY_BODY_IDS = ('mercury', 'venus', 'earth', 'moon', 'mars', 'jupiter', 'saturn', 'uranus', 'neptune')
 
@@ -51,7 +51,7 @@ def install_temporal_api(router, etag_matches, work, get_index, compute):
     def frame(snapshot, rows, at, jd_tdb, jd, evaluated_at, sector, cancelled):
         metadata = snapshot.metadata
         if metadata['profile'] != 'synthetic-affine':
-            result = compute(at, jd_tdb, [row['id'] for row in rows], cancelled)
+            result = compute(at, jd_tdb, [row['id'] for row in rows], cancelled, snapshot)
             if result['revision'] != metadata['revision'] or result['registry_revision'] != metadata['registry_revision']:
                 raise ValueError('temporal publication and verified solver revisions differ')
             if result['sector'] != sector:
@@ -71,7 +71,8 @@ def install_temporal_api(router, etag_matches, work, get_index, compute):
         except HTTPException:
             raise
         except OverflowError as exc:
-            raise HTTPException(413, str(exc), headers={'Cache-Control': 'no-store'}) from exc
+            raise HTTPException(413, detail={'code': 'temporal_candidate_overflow', 'message': str(exc)},
+                                headers={'Cache-Control': 'no-store'}) from exc
         except (sqlite3.Error, OSError, KeyError, TypeError) as exc:
             raise HTTPException(503, 'Temporal publication unavailable', headers={'Cache-Control': 'no-store'}) from exc
         except ValueError as exc:
@@ -80,7 +81,7 @@ def install_temporal_api(router, etag_matches, work, get_index, compute):
 
     def time(at, jd_tdb):
         try:
-            return normalize_time(at, jd_tdb)
+            return normalize_time(at, jd_tdb, include_selection=True)
         except (ValueError, OverflowError) as exc:
             raise HTTPException(422, detail={'code': 'unsupported_simulation_time', 'message': str(exc)}) from exc
 
@@ -98,34 +99,39 @@ def install_temporal_api(router, etag_matches, work, get_index, compute):
             raise HTTPException(422, 'Expected complete finite ICRF/SSB origin km within 1e13')
         def operation(cancelled):
             request.state.temporal_started = clock.perf_counter()
-            jd, evaluated_at = time(at, jd_tdb)
+            jd, evaluated_at, selection_jd = time(at, jd_tdb)
             def build():
                 with get_index().snapshot() as snapshot:
                     check_time(snapshot, jd)
                     check(snapshot, revision, temporal_revision, cancelled)
-                    anchor_row = snapshot.object(anchor)
-                    if anchor_row is None:
-                        raise HTTPException(422, 'Unsupported physical anchor')
                     metadata = snapshot.metadata
-                    real_solar = metadata['profile'] == 'real-solar'
+                    anchor_id = (snapshot.registry_view().resolve(anchor) if metadata['profile'] == DISK_PROFILE
+                                 else anchor)
+                    anchor_row = snapshot.object(anchor_id)
+                    if anchor_row is None:
+                        raise HTTPException(422, detail={'code':'anchor_position_unavailable',
+                                                        'message':'Unsupported physical anchor'})
+                    real_solar = metadata['profile'] in ('real-solar', DISK_PROFILE)
                     with_sky = include_sky and real_solar
                     with_sun = (include_sun or include_sky) and real_solar
-                    references = {} if fixed is not None else {anchor: anchor_row}
+                    reference_positions = {}
+                    if fixed is None:
+                        data = frame(snapshot, [anchor_row], at, jd_tdb, jd, evaluated_at, 'anchor', cancelled)
+                        reference_positions[anchor_id] = data['objects'][0]['position']
+                    origin = fixed if fixed is not None else reference_positions[anchor_id]
+                    if origin is None:
+                        raise HTTPException(422, detail={'code':'anchor_position_unavailable',
+                                                        'message':'Anchor position unavailable on requested date'})
+                    center = [value + delta for value, delta in zip(origin, (dx, dy, dz))]
+                    snapshot.db.set_progress_handler(lambda: int(cancelled.is_set()), 1000)
+                    sectors = snapshot.candidates(center, radius, selection_jd)
                     extra_ids = ('sun',) if with_sun else ()
                     if with_sky:
                         extra_ids += SKY_BODY_IDS
-                    for body_id in extra_ids:
-                        if body_id not in references:
-                            references[body_id] = snapshot.object(body_id)
-                    reference_positions = {}
-                    if references:
-                        data = frame(snapshot, references.values(), at, jd_tdb, jd, evaluated_at, 'anchor', cancelled)
-                        reference_positions = {row['id']: row['position'] for row in data['objects']}
-                    origin = fixed if fixed is not None else reference_positions[anchor]
-                    if origin is None:
-                        raise HTTPException(422, 'Anchor position unknown')
-                    center = [value + delta for value, delta in zip(origin, (dx, dy, dz))]
-                    sectors = snapshot.candidates(center, radius, jd)
+                    refs = [snapshot.object(oid) for oid in extra_ids if oid not in reference_positions]
+                    if refs:
+                        data = frame(snapshot, refs, at, jd_tdb, jd, evaluated_at, 'anchor', cancelled)
+                        reference_positions.update((row['id'], row['position']) for row in data['objects'])
                     result = {'version': 'positions/1', 'revision': metadata['revision'],
                               'temporal_revision': metadata['temporal_revision'],
                               'registry_revision': metadata['registry_revision'],
@@ -147,9 +153,10 @@ def install_temporal_api(router, etag_matches, work, get_index, compute):
                     for sector in sectors:
                         sector['revision'] = snapshot.metadata['revision']
                     result.update(sectors=sectors,
-                                  query={'anchor': anchor, 'offset_km': [dx, dy, dz], 'radius_km': radius},
+                                  query={'anchor': anchor_id, 'offset_km': [dx, dy, dz], 'radius_km': radius},
                                   selection={'method': {'real-five': 'de440s-record-envelopes',
                                               'real-solar': 'solar-spk-record-envelopes',
+                                              DISK_PROFILE: 'spatial-temporal-swept-aabb',
                                               'registry-aggregate': 'registry-aggregate',
                                               'synthetic-affine': 'conservative-affine-swept-aabb'}[metadata['profile']],
                                              'false_positives_possible': True, 'max_sectors': MAX_SECTORS,
@@ -173,7 +180,7 @@ def install_temporal_api(router, etag_matches, work, get_index, compute):
             raise HTTPException(422, 'Sector ID too long')
         def operation(cancelled):
             request.state.temporal_started = clock.perf_counter()
-            jd, evaluated_at = time(at, jd_tdb)
+            jd, evaluated_at, _ = time(at, jd_tdb)
             def build():
                 with get_index().snapshot() as snapshot:
                     check_time(snapshot, jd)
@@ -197,14 +204,17 @@ def install_temporal_api(router, etag_matches, work, get_index, compute):
             raise HTTPException(422, 'Object ID too long')
         def operation(cancelled):
             request.state.temporal_started = clock.perf_counter()
-            jd, evaluated_at = time(at, jd_tdb)
+            jd, evaluated_at, _ = time(at, jd_tdb)
             def build():
                 with get_index().snapshot() as snapshot:
                     check_time(snapshot, jd)
                     check(snapshot, revision, temporal_revision, cancelled)
-                    row = snapshot.object(object_id)
+                    selected = object_id
+                    if snapshot.metadata['profile'] == DISK_PROFILE:
+                        selected = snapshot.registry_view().resolve(object_id) or object_id
+                    row = snapshot.object(selected)
                     if row is None and snapshot.metadata['profile'] != 'synthetic-affine':
-                        result = compute(at, jd_tdb, [object_id], cancelled)
+                        result = compute(at, jd_tdb, [selected], cancelled, snapshot)
                         result['temporal_revision'] = snapshot.metadata['temporal_revision']
                     elif row is None:
                         result = frame(snapshot, [], at, jd_tdb, jd, evaluated_at, 'unknown', cancelled)

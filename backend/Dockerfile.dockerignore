@@ -8,7 +8,9 @@
 !data/catalog_config.json
 !data/ephemeris/
 !data/ephemeris/*.bsp
+!data/ephemeris/pilot*.json
 !data/ephemeris/solar-registry.sqlite
+!data/ephemeris/solar-card-identities.json
 !data/visual/
 !data/visual/solar-visuals.sqlite
 !data/stellar/
@@ -18,5 +20,11 @@
 !data/bootstrap/catalog.sqlite.manifest.json
 !data/bootstrap/catalog.sqlite.sha256
 !data/bootstrap/release.json
+!data/physical/
+!data/physical/CURRENT
+!data/physical/revisions/
+!data/physical/revisions/*.sqlite
+!data/physical/assets/
+!data/physical/assets/*.bsp
 **/__pycache__
 **/*.py[cod]

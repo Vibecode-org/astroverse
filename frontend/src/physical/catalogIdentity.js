@@ -39,7 +39,8 @@ function matchRank(query, ...values) {
 function registryRank(query, body) {
   const alias = BY_PHYSICAL_ID.get(body.id);
   const verifiedAlias = alias && hasMoonIdentity(body, alias) ? alias : null;
-  return matchRank(query, body.id, body.name, body.latin, verifiedAlias?.catalogId, verifiedAlias?.name);
+  return matchRank(query, body.id, body.name, body.latin, verifiedAlias?.catalogId, verifiedAlias?.name,
+    ...(Array.isArray(body.aliases) ? body.aliases : []));
 }
 
 function isCuratedCeres(row) {
@@ -51,6 +52,11 @@ export function mergePhysicalSearch(query, bodies, registryRows, catalogRows) {
   if (!folded) return bodies.slice(0, 500);
 
   const known = new Map([...bodies, ...registryRows].map(row => [row.id, row]));
+  const catalogIdentities = new Map();
+  for (const row of known.values()) {
+    for (const id of Array.isArray(row.catalog_ids) ? row.catalog_ids : []) catalogIdentities.set(id, row);
+    if (row.card_id) catalogIdentities.set(row.card_id, row);
+  }
   const matches = new Map();
   function add(row, rank) {
     const prior = matches.get(row.id);
@@ -67,6 +73,11 @@ export function mergePhysicalSearch(query, bodies, registryRows, catalogRows) {
   const curatedCeres = catalogRows.find(isCuratedCeres);
   for (const row of catalogRows) {
     const legacyRank = matchRank(folded, row.id, row.name, row.latin);
+    const linked = row.scale === 'solar' && catalogIdentities.get(row.id);
+    if (linked) {
+      add(linked, Math.min(legacyRank, registryRank(folded, linked)));
+      continue;
+    }
     const sameId = known.get(row.id);
     if (row.scale === 'solar' && sameId?.kind === row.kind) {
       add(sameId, Math.min(legacyRank, registryRank(folded, sameId)));
@@ -81,7 +92,11 @@ export function mergePhysicalSearch(query, bodies, registryRows, catalogRows) {
     if (row.id === '1_ceres' && row.scale === 'solar' && row.kind === 'asteroid') {
       // The numbered catalog entry is (1) Ceres. Its detail route still needs
       // the original ID when the curated entry wasn't returned by this query.
-      add(curatedCeres ?? {...row, id:'ceres', card_id:row.id}, Math.min(legacyRank, matchRank(folded, 'ceres')));
+      const physicalCeres = known.get('ceres');
+      const verifiedCeres = physicalCeres?.target === 20000001 && physicalCeres.identity_type === 'body_center'
+        ? physicalCeres : null;
+      add(verifiedCeres ?? curatedCeres ?? {...row, id:'ceres', card_id:row.id},
+        Math.min(legacyRank, matchRank(folded, 'ceres')));
       continue;
     }
     add(row, legacyRank);

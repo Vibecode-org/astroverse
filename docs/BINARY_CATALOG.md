@@ -1,8 +1,7 @@
 # Бинарный формат каталога v2
 
-Legacy render SoA; не physical positions/эпоха/эфемериды. `/` читает `positions/1`;
-`/?scene=legacy` — solar JSON+полный v2, при binary-ошибке — полный JSON fallback.
-ID-фазы орбит экзопланет иллюстративны, в physical не допускаются.
+Legacy SoA с координатами рендера. `/?scene=legacy` читает solar JSON и полный
+v2, при сбое v2 загружает полный JSON. [Контракты координат](COORDINATES.md)
 
 Ownership: `data/catalog.py` — публичный API/JSON I/O; `catalog_schema.py` —
 validation; `catalog_binary.py` —v1/common render primitives;
@@ -42,10 +41,9 @@ Binary Content-Type `application/octet-stream`, X-Catalog-Format v1/v2,
 X-Object-Count. Карточка `/api/objects/{id}`, поиск `/api/search?q=`;
 В v2 нет description/facts/ra/dec.
 
-SQLite prebuilt full v1/v2 читаются блоками64KiB, JSON потоком;
-filtered≤4096objects/8MiB,иначе413; cache≤8MiB. Непрозрачный ETag от snapshot
-revision/версии/filters; Cache-Control `public,max-age=0,must-revalidate` ,
-Vary Accept. If-None-Match поддерживает weak W/,lists,*→304без тела.
+ETag зависит от ревизии, версии формата и фильтров. Ответ добавляет
+`Cache-Control: public,max-age=0,must-revalidate` и `Vary: Accept`.
+If-None-Match поддерживает weak W/, списки и *. [Пределы выгрузки](SECTORS.md)
 nginx gzip добавляет Vary Accept-Encoding,ослабляет ETag; gzip chunked без
 Content-Length,identity с длиной. Decoded bytes равны исходному blob; gzip уменьшает сеть,
 не распакованную память. Snapshot API — [SECTORS](SECTORS.md).

@@ -21,14 +21,14 @@ XYZ/color/level Float32=28B/slot, ≤114688B. ID удерживает слот; 
 Picking≤4096проекций: screen distance, при равенстве≤1e−6CSSpx — view depth,
 затем lexical ID. Drag>5CSSpx/cancel/secondary pointer не выбирают.
 
-## CPU/GPU admission: ограниченный этап 3.4/3.8 (2026-11-10)
+## Пределы обычного кадра
 
-Обычный manager: resident+staging+in-flight≤4096records/4MiBserialized/
-32MiBdecoded estimate; 4workers, queue≤128, response≤256KiB/128centers.
+Обычный manager: resident + staging + in-flight до 4096 строк, 4 MiB в байтах
+ответов и 32 MiB по оценке декодированных данных. Четыре запроса в работе,
+очередь до 128. [Лимиты HTTP и solver](PHYSICAL_STREAMING.md)
 Резерв до fetch сменяется actual cost; manifest object_count резервирует rows,
 без него rows проверяются после ответа; bytes покрывают decode, merge512B/row.
-Это модель памяти, не RSS/driverRAM. Production — пять центров; fixture32×64:
-2048rows, 32unknown остаются null.
+Оценка памяти используется для admission. RSS и память драйвера измеряются отдельно.
 
 Continuous Now удерживает прежний набор в том же контексте: нужны два набора
 и запас ответов. Известный oversubscription отклоняется до fetch/изменения
@@ -36,20 +36,8 @@ Continuous Now удерживает прежний набор в том же к�
 нового контекста. Explicit дата/область освобождает старый набор;
 отменённые workers дренируются до нового admission. Partial/fallback нет.
 
-Обычный apply синхронен/атомарен≤4096rows до render; ошибка/empty очищает слой.
-LOD меняет level, не fetch/UTC. p95, max budgets: apply16/50ms, LOD1/8ms,
-ready→возврат render250/1000ms включает RAF/React/software renderer, не
-monitor/GPU fence. Готовность хранится в WeakMap без production-истории.
-Camera/roundoff/rebase — [NAVIGATION](NAVIGATION.md).
+Обычный apply синхронно меняет весь кадр. LOD меняет уровень отображения.
+Бюджеты p95/max: apply 16/50 мс, LOD 1/8 мс, ready → возврат render
+250/1000 мс, включая RAF и React. [Допуски камеры](NAVIGATION.md)
 
-## Opt-in расширение synthetic S-100k
-
-[S100K](S100K.md) — увеличенные лимиты/budgets. Большие flat frames готовятся
-отменяемыми порциями; hierarchy decoder остаётся≤4096.
-Renderer staging содержит XYZ/slots/bitmap/AABB; до atomic sync commit
-LOD/picking читают целый прежний displayed frame. Staging origin фиксирован,
-rebase компенсируется renderShift; canonical Float64 неизменны.
-Общий deadline manager/renderer2ms между RAF; hidden-tab timeout32ms,
-scheduler.yield или timer fallback. Операция/GC может превысить deadline.
-Массовый real streaming/временной индекс/L2/поверхности открыты.
-Команды — [tests/README](../tests/README.md), измерения — [TEST_COVERAGE](TEST_COVERAGE.md).
+[Отдельный профиль synthetic S-100k](S100K.md) · [Измерения](TEST_COVERAGE.md)

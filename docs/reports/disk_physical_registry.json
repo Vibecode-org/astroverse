@@ -1,0 +1,825 @@
+{
+  "date_utc": "2026-11-27",
+  "publication": {
+    "database_sha256": "5c03f5d37662a28a8a820c53e7f61b811b6e5e2ac6dab6e9479967095c58ea1e",
+    "format": "astroverse-physical-publication/1",
+    "registry_revision": "56335f1cd1e6c319b62bbe5dabb39fb6fbec4ee7ec6b991f03ffc0e4e93e1493",
+    "temporal_revision": "temporal-physical-6553c41837ac4da6268dac8e0e1b872a87aab528350d2a0d7ad957bd9aad058b",
+    "body_centers": 467,
+    "identities": 469,
+    "sectors": 19,
+    "lifecycle": {
+      "first": {
+        "centers": 466,
+        "registry_revision": "a4ce341a19efdf1f9f026b76d0385ef2a42d775121edb6dfd819c048225515df"
+      },
+      "data_only_addition": {
+        "body": "hygiea",
+        "centers": 467,
+        "registry_revision": "39aced00de335502362d97c225d48ba8ffb16b0dfd0b05d709889b9be99f8da9"
+      },
+      "updated_asset": "ceres",
+      "provider_solution_before_and_after": "Horizons_SPK:JPL#48",
+      "repeat_changed": false,
+      "old_reader_survives_commit": true,
+      "concurrent_writers_with_same_expected_revision": {
+        "published": 1,
+        "conflicts": 1
+      },
+      "rejected_without_current_switch": [
+        "missing or truncated candidate asset",
+        "checksum mismatch in unmodified active asset",
+        "source solution mismatch",
+        "injected error before pointer switch"
+      ]
+    }
+  },
+  "ordinary_compose": {
+    "port": 5173,
+    "catalog_objects": 3471,
+    "backend_frontend_texture_store_healthy": true,
+    "catalog_sha256_before_and_after_update_and_restart": "fd835b49b826b47b36a2fd5b78802c6467792d54d374216d0163276e8d4331ef",
+    "current_sha256_before_and_after_restart": "3b6c471d9ae2556492d6b14108579feaf67fbaa4a56f3c76b5f8514b8b12965f",
+    "ceres_http_body_sha256_before_and_after_restart": "2df30cfff07457e31c9e1ca692f3f9f3c7e55b5925b78313488770f35066863d",
+    "ceres_restart_check_at": "2026-11-27T16:00:00+00:00",
+    "ci_runtime_without_full_json_and_tests": true,
+    "clean_isolated_compose_healthy": true,
+    "backend_linux_rss_after_http_chrome_and_oracle_mib": {
+      "peak": 132.625,
+      "current": 127.8125
+    },
+    "optimized_backend_restart_check": true
+  },
+  "solar_http": {
+    "health": {
+      "status": "ok",
+      "objects": 3471
+    },
+    "published": 463,
+    "epochs": {
+      "utc_start": {
+        "at": "2000-01-01T00:00:00+00:00",
+        "evaluated_jd_tdb": 2451544.500742869
+      },
+      "tdb_start": {
+        "jd_tdb": 2451544.5,
+        "evaluated_jd_tdb": 2451544.5
+      },
+      "horizons_2020": {
+        "jd_tdb": 2458849.5,
+        "evaluated_jd_tdb": 2458849.5
+      },
+      "horizons_2026": {
+        "jd_tdb": 2461350.5,
+        "evaluated_jd_tdb": 2461350.5
+      },
+      "horizons_last": {
+        "jd_tdb": 2462502.4999,
+        "evaluated_jd_tdb": 2462502.4999
+      },
+      "selected": {
+        "at": "2024-04-08T18:17:00+00:00",
+        "evaluated_jd_tdb": 2460409.2626063153
+      },
+      "now": {
+        "at": "2026-11-27T17:07:37+00:00",
+        "evaluated_jd_tdb": 2461372.2144234143
+      },
+      "tdb_before_end": {
+        "jd_tdb": 2462502.4999999995,
+        "evaluated_jd_tdb": 2462502.4999999995
+      }
+    },
+    "pin": {
+      "revision": "positions1-56335f1cd1e6c319b62bbe5dabb39fb6fbec4ee7ec6b991f03ffc0e4e93e1493-hierarchy1-ssb1",
+      "temporal_revision": "temporal-physical-6553c41837ac4da6268dac8e0e1b872a87aab528350d2a0d7ad957bd9aad058b"
+    },
+    "source_inventory_sha256": "e1ed259150315647f0492ba125ddd5e4f89f40b3762c2b1b1081618ead36004d",
+    "omitted_ids": [
+      "moon-s-2005-s-1",
+      "moon-s-2009-s-1"
+    ],
+    "http": {
+      "/api/health": {
+        "requests": 1,
+        "bytes": 30,
+        "max_bytes": 30,
+        "p95_ms": 36.78941700491123,
+        "p99_ms": 36.78941700491123
+      },
+      "/api/positions/v1/contract": {
+        "requests": 1,
+        "bytes": 1827,
+        "max_bytes": 1827,
+        "p95_ms": 16.16854200256057,
+        "p99_ms": 16.16854200256057
+      },
+      "/api/sources/v1/objects": {
+        "requests": 468,
+        "bytes": 992186,
+        "max_bytes": 44538,
+        "p95_ms": 13.800166008877568,
+        "p99_ms": 20.93533299921546
+      },
+      "/api/positions/v1/nearby": {
+        "requests": 65,
+        "bytes": 196239,
+        "max_bytes": 5360,
+        "p95_ms": 11.628874999587424,
+        "p99_ms": 18.664749994059093
+      },
+      "/api/positions/v1/sectors": {
+        "requests": 153,
+        "bytes": 1484794,
+        "max_bytes": 21766,
+        "p95_ms": 36.85283300001174,
+        "p99_ms": 293.47850001067854
+      },
+      "/api/positions/v1/objects": {
+        "requests": 933,
+        "bytes": 2638820,
+        "max_bytes": 2847,
+        "p95_ms": 19.984166996437125,
+        "p99_ms": 30.360917007783428
+      },
+      "/api/spatial/v1/nearby": {
+        "requests": 1,
+        "bytes": 140,
+        "max_bytes": 140,
+        "p95_ms": 8.121374994516373,
+        "p99_ms": 8.121374994516373
+      }
+    },
+    "sector_timing_comparison": {
+      "budgets_ms": {
+        "p95": 250,
+        "p99": 500
+      },
+      "first_run_with_parallel_qa": {
+        "requests": 153,
+        "bytes": 1484794,
+        "max_bytes": 21766,
+        "p95_ms": 371.3143329950981,
+        "p99_ms": 822.3298329976387
+      },
+      "ordinary_without_parallel_qa_before_fix": {
+        "requests": 153,
+        "bytes": 1484746,
+        "max_bytes": 21766,
+        "p95_ms": 258.17583299067337,
+        "p99_ms": 307.0347910106648
+      },
+      "ordinary_without_parallel_qa_after_fix": {
+        "requests": 153,
+        "bytes": 1484794,
+        "max_bytes": 21766,
+        "p95_ms": 36.85283300001174,
+        "p99_ms": 293.47850001067854
+      },
+      "fix": "bounded fstat receipts avoid rehashing unchanged immutable BSP on reopen",
+      "code_sha256": {
+        "data/ephemeris.py": "c2e8e5494818410aee140537168ac1f93383bafc76f26c737492e254e074c203",
+        "data/spk_provider.py": "71d8cb8b7f964bd5dc6e637f9a4b0254243bf6d343296ded59ed36916df449bb",
+        "tests/verify_solar_publication.py": "826e783c1cdd4320bf2ef6df54a2f09585cb189c8ea8d95feb12c5545d86cac5"
+      }
+    }
+  },
+  "chrome": {
+    "checks": [
+      "Startup loads the first registry page and requests resident visual records by revision",
+      "Overview retains the nine sky references and returns to the focused local frame",
+      "Russian Titan alias opens the legacy card and focuses the verified physical moon",
+      "ceres: alias, card, focus, selected date and Now agree with positions/1",
+      "pallas: alias, card, focus, selected date and Now agree with positions/1",
+      "vesta: alias, card, focus, selected date and Now agree with positions/1",
+      "hygiea: alias, card, focus, selected date and Now agree with positions/1",
+      "Centered WebGL picking selects the same canonical Ceres and keeps its legacy card",
+      "Ceres and Jupiter transition on one WebGL renderer with evicted detail resources",
+      "Reverse playback and Now submit new Ceres positions at the displayed instant",
+      "Real HTTP 409 on a stale sector pin triggers discovery and a coherent successor frame",
+      "Teardown frees geometry, textures and slots without uncaught JavaScript errors"
+    ],
+    "user_agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/158.0.0.0 Safari/537.36",
+    "viewport": [
+      1440,
+      1000
+    ],
+    "dpr": 1,
+    "webgl": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (LLVM 10.0.0) (0x0000C0DE)), SwiftShader driver)",
+    "first_usable": {
+      "ms": 4037.9000000059605,
+      "at": "2026-11-27T17:08:30.371000+00:00",
+      "resident": 9
+    },
+    "requests": [
+      "/api/positions/v1/nearby?at=2026-11-27T17%3A08%3A28.853Z&anchor=earth&dx=0&dy=-1200000&dz=800000&radius=3000000",
+      "/api/health",
+      "/api/sources/v1/objects?limit=128",
+      "/api/positions/v1/nearby?at=2026-11-27T17%3A08%3A28.853Z&anchor=earth&dx=0&dy=-1200000&dz=800000&radius=2884441.020371191",
+      "/api/positions/v1/sectors/solar%3Amoon?at=2026-11-27T17%3A08%3A28.853Z&revision=positions1-56335f1cd1e6c319b62bbe5dabb39fb6fbec4ee7ec6b991f03ffc0e4e93e1493-hierarchy1-ssb1&temporal_revision=temporal-physical-6553c41837ac4da6268dac8e0e1b872a87aab528350d2a0d7ad957bd9aad058b",
+      "/api/positions/v1/sectors/solar%3Aearth?at=2026-11-27T17%3A08%3A28.853Z&revision=positions1-56335f1cd1e6c319b62bbe5dabb39fb6fbec4ee7ec6b991f03ffc0e4e93e1493-hierarchy1-ssb1&temporal_revision=temporal-physical-6553c41837ac4da6268dac8e0e1b872a87aab528350d2a0d7ad957bd9aad058b",
+      "/api/stellar-sky",
+      "/api/sources/v1/objects?limit=1&revision=56335f1cd1e6c319b62bbe5dabb39fb6fbec4ee7ec6b991f03ffc0e4e93e1493&id=earth",
+      "/api/positions/v1/nearby?at=2026-11-27T17%3A08%3A30.371Z&anchor=earth&dx=0&dy=-1200000&dz=800000&radius=2884441.020371191&include_sun=true&include_sky=true",
+      "/api/positions/v1/sectors/solar%3Amoon?at=2026-11-27T17%3A08%3A30.371Z&revision=positions1-56335f1cd1e6c319b62bbe5dabb39fb6fbec4ee7ec6b991f03ffc0e4e93e1493-hierarchy1-ssb1&temporal_revision=temporal-physical-6553c41837ac4da6268dac8e0e1b872a87aab528350d2a0d7ad957bd9aad058b",
+      "/api/positions/v1/sectors/solar%3Aearth?at=2026-11-27T17%3A08%3A30.371Z&revision=positions1-56335f1cd1e6c319b62bbe5dabb39fb6fbec4ee7ec6b991f03ffc0e4e93e1493-hierarchy1-ssb1&temporal_revision=temporal-physical-6553c41837ac4da6268dac8e0e1b872a87aab528350d2a0d7ad957bd9aad058b",
+      "/api/sources/v1/objects?limit=9&revision=56335f1cd1e6c319b62bbe5dabb39fb6fbec4ee7ec6b991f03ffc0e4e93e1493&id=jupiter&id=mars&id=mercury&id=moon&id=neptune&id=saturn&id=sun&id=uranus&id=venus",
+      "/api/positions/v1/nearby?at=2026-11-27T17%3A08%3A30.371Z&anchor=earth&dx=1176.285906378705&dy=-21375.227032213934&dz=-8312.291779426187&radius=2000000&include_sun=true&include_sky=true",
+      "/api/positions/v1/sectors/solar%3Amoon?at=2026-11-27T17%3A08%3A30.371Z&revision=positions1-56335f1cd1e6c319b62bbe5dabb39fb6fbec4ee7ec6b991f03ffc0e4e93e1493-hierarchy1-ssb1&temporal_revision=temporal-physical-6553c41837ac4da6268dac8e0e1b872a87aab528350d2a0d7ad957bd9aad058b",
+      "/api/positions/v1/sectors/solar%3Aearth?at=2026-11-27T17%3A08%3A30.371Z&revision=positions1-56335f1cd1e6c319b62bbe5dabb39fb6fbec4ee7ec6b991f03ffc0e4e93e1493-hierarchy1-ssb1&temporal_revision=temporal-physical-6553c41837ac4da6268dac8e0e1b872a87aab528350d2a0d7ad957bd9aad058b",
+      "/api/positions/v1/nearby?at=2026-11-27T17%3A08%3A32.610Z&anchor=earth&dx=1176.285906378705&dy=-21375.227032213934&dz=-8312.291779426187&radius=2000000&include_sun=true&include_sky=true",
+      "/api/positions/v1/sectors/solar%3Amoon?at=2026-11-27T17%3A08%3A32.610Z&revision=positions1-56335f1cd1e6c319b62bbe5dabb39fb6fbec4ee7ec6b991f03ffc0e4e93e1493-hierarchy1-ssb1&temporal_revision=temporal-physical-6553c41837ac4da6268dac8e0e1b872a87aab528350d2a0d7ad957bd9aad058b",
+      "/api/positions/v1/sectors/solar%3Aearth?at=2026-11-27T17%3A08%3A32.610Z&revision=positions1-56335f1cd1e6c319b62bbe5dabb39fb6fbec4ee7ec6b991f03ffc0e4e93e1493-hierarchy1-ssb1&temporal_revision=temporal-physical-6553c41837ac4da6268dac8e0e1b872a87aab528350d2a0d7ad957bd9aad058b"
+    ],
+    "metadata_rows": 128,
+    "disposal": {
+      "geometries": 0,
+      "textures": 0,
+      "slots": 0,
+      "errors": []
+    },
+    "samples": {
+      "moon-saturn-vi": {
+        "at": "2020-04-05T12:00:01+00:00",
+        "age_ms": 209711314606,
+        "position": [
+          634835737.6597354,
+          -1243687651.6863632,
+          -541121563.1814723
+        ],
+        "origin": [
+          634835737.6597354,
+          -1243687651.6863632,
+          -541121563.1814723
+        ],
+        "revision": "positions1-56335f1cd1e6c319b62bbe5dabb39fb6fbec4ee7ec6b991f03ffc0e4e93e1493-hierarchy1-ssb1",
+        "temporal_revision": "temporal-physical-6553c41837ac4da6268dac8e0e1b872a87aab528350d2a0d7ad957bd9aad058b",
+        "registry_revision": "56335f1cd1e6c319b62bbe5dabb39fb6fbec4ee7ec6b991f03ffc0e4e93e1493",
+        "radius_km": 2574.76,
+        "resident": 292,
+        "meshes": 2,
+        "textures": 0,
+        "renderer_unchanged": true
+      },
+      "ceres": {
+        "at": "2020-04-05T12:00:01+00:00",
+        "age_ms": 209711315515,
+        "position": [
+          271187851.6247051,
+          -290300835.877652,
+          -192275544.77043805
+        ],
+        "origin": [
+          271187851.6247051,
+          -290300835.877652,
+          -192275544.77043805
+        ],
+        "revision": "positions1-56335f1cd1e6c319b62bbe5dabb39fb6fbec4ee7ec6b991f03ffc0e4e93e1493-hierarchy1-ssb1",
+        "temporal_revision": "temporal-physical-6553c41837ac4da6268dac8e0e1b872a87aab528350d2a0d7ad957bd9aad058b",
+        "registry_revision": "56335f1cd1e6c319b62bbe5dabb39fb6fbec4ee7ec6b991f03ffc0e4e93e1493",
+        "radius_km": 469.7,
+        "resident": 1,
+        "meshes": 1,
+        "textures": 0,
+        "renderer_unchanged": true
+      },
+      "pallas": {
+        "at": "2020-04-05T12:00:01+00:00",
+        "age_ms": 209711317109,
+        "position": [
+          28804490.21868915,
+          -478724656.6705,
+          93275874.17459749
+        ],
+        "origin": [
+          28804490.21868915,
+          -478724656.6705,
+          93275874.17459749
+        ],
+        "revision": "positions1-56335f1cd1e6c319b62bbe5dabb39fb6fbec4ee7ec6b991f03ffc0e4e93e1493-hierarchy1-ssb1",
+        "temporal_revision": "temporal-physical-6553c41837ac4da6268dac8e0e1b872a87aab528350d2a0d7ad957bd9aad058b",
+        "registry_revision": "56335f1cd1e6c319b62bbe5dabb39fb6fbec4ee7ec6b991f03ffc0e4e93e1493",
+        "radius_km": 256.5,
+        "resident": 1,
+        "meshes": 1,
+        "textures": 0,
+        "renderer_unchanged": true
+      },
+      "vesta": {
+        "at": "2020-04-05T12:00:01+00:00",
+        "age_ms": 209711319095,
+        "position": [
+          48601843.92440565,
+          357201454.73282504,
+          135926253.21257842
+        ],
+        "origin": [
+          48601843.92440565,
+          357201454.73282504,
+          135926253.21257842
+        ],
+        "revision": "positions1-56335f1cd1e6c319b62bbe5dabb39fb6fbec4ee7ec6b991f03ffc0e4e93e1493-hierarchy1-ssb1",
+        "temporal_revision": "temporal-physical-6553c41837ac4da6268dac8e0e1b872a87aab528350d2a0d7ad957bd9aad058b",
+        "registry_revision": "56335f1cd1e6c319b62bbe5dabb39fb6fbec4ee7ec6b991f03ffc0e4e93e1493",
+        "radius_km": 261.385,
+        "resident": 1,
+        "meshes": 1,
+        "textures": 0,
+        "renderer_unchanged": true
+      },
+      "hygiea": {
+        "at": "2020-04-05T12:00:01+00:00",
+        "age_ms": 209711320991,
+        "position": [
+          67221770.69896714,
+          465121231.6396409,
+          215008923.3868588
+        ],
+        "origin": [
+          67221770.69896714,
+          465121231.6396409,
+          215008923.3868588
+        ],
+        "revision": "positions1-56335f1cd1e6c319b62bbe5dabb39fb6fbec4ee7ec6b991f03ffc0e4e93e1493-hierarchy1-ssb1",
+        "temporal_revision": "temporal-physical-6553c41837ac4da6268dac8e0e1b872a87aab528350d2a0d7ad957bd9aad058b",
+        "registry_revision": "56335f1cd1e6c319b62bbe5dabb39fb6fbec4ee7ec6b991f03ffc0e4e93e1493",
+        "radius_km": 203.56,
+        "resident": 1,
+        "meshes": 1,
+        "textures": 0,
+        "renderer_unchanged": true
+      }
+    },
+    "conflict_requests": [
+      {
+        "kind": "nearby",
+        "status": 200,
+        "pin": null
+      },
+      {
+        "kind": "sector",
+        "status": 409,
+        "pin": "audit-previous-positions1-56335f1cd1e6c319b62bbe5dabb39fb6fbec4ee7ec6b991f03ffc0e4e93e1493-hierarchy1-ssb1"
+      },
+      {
+        "kind": "nearby",
+        "status": 200,
+        "pin": null
+      },
+      {
+        "kind": "sector",
+        "status": 200,
+        "pin": "positions1-56335f1cd1e6c319b62bbe5dabb39fb6fbec4ee7ec6b991f03ffc0e4e93e1493-hierarchy1-ssb1"
+      }
+    ],
+    "reverse_and_now_at": {
+      "reverse": "2020-04-04T15:48:58.599000+00:00",
+      "now": "2026-11-27T17:08:47.998000+00:00"
+    },
+    "base": "http://127.0.0.1:5173",
+    "now_samples": {
+      "ceres": {
+        "at": "2026-11-27T17:08:36.736000+00:00",
+        "age_ms": 105,
+        "position": [
+          -49109612.72769149,
+          348591496.86762047,
+          174435300.24530944
+        ],
+        "origin": [
+          -49109612.72769149,
+          348591496.86762047,
+          174435300.24530944
+        ],
+        "revision": "positions1-56335f1cd1e6c319b62bbe5dabb39fb6fbec4ee7ec6b991f03ffc0e4e93e1493-hierarchy1-ssb1",
+        "temporal_revision": "temporal-physical-6553c41837ac4da6268dac8e0e1b872a87aab528350d2a0d7ad957bd9aad058b",
+        "registry_revision": "56335f1cd1e6c319b62bbe5dabb39fb6fbec4ee7ec6b991f03ffc0e4e93e1493",
+        "radius_km": 469.7,
+        "resident": 1,
+        "meshes": 1,
+        "textures": 0,
+        "renderer_unchanged": true
+      },
+      "pallas": {
+        "at": "2026-11-27T17:08:38.332000+00:00",
+        "age_ms": 236,
+        "position": [
+          347931551.54710853,
+          188673808.53886908,
+          -63309596.395669796
+        ],
+        "origin": [
+          347931551.54710853,
+          188673808.53886908,
+          -63309596.395669796
+        ],
+        "revision": "positions1-56335f1cd1e6c319b62bbe5dabb39fb6fbec4ee7ec6b991f03ffc0e4e93e1493-hierarchy1-ssb1",
+        "temporal_revision": "temporal-physical-6553c41837ac4da6268dac8e0e1b872a87aab528350d2a0d7ad957bd9aad058b",
+        "registry_revision": "56335f1cd1e6c319b62bbe5dabb39fb6fbec4ee7ec6b991f03ffc0e4e93e1493",
+        "radius_km": 256.5,
+        "resident": 1,
+        "meshes": 1,
+        "textures": 0,
+        "renderer_unchanged": true
+      },
+      "vesta": {
+        "at": "2026-11-27T17:08:40.324000+00:00",
+        "age_ms": 183,
+        "position": [
+          319425053.6035403,
+          191373880.4435231,
+          34425086.008799314
+        ],
+        "origin": [
+          319425053.6035403,
+          191373880.4435231,
+          34425086.008799314
+        ],
+        "revision": "positions1-56335f1cd1e6c319b62bbe5dabb39fb6fbec4ee7ec6b991f03ffc0e4e93e1493-hierarchy1-ssb1",
+        "temporal_revision": "temporal-physical-6553c41837ac4da6268dac8e0e1b872a87aab528350d2a0d7ad957bd9aad058b",
+        "registry_revision": "56335f1cd1e6c319b62bbe5dabb39fb6fbec4ee7ec6b991f03ffc0e4e93e1493",
+        "radius_km": 261.385,
+        "resident": 1,
+        "meshes": 1,
+        "textures": 0,
+        "renderer_unchanged": true
+      },
+      "hygiea": {
+        "at": "2026-11-27T17:08:42.211000+00:00",
+        "age_ms": 424,
+        "position": [
+          -384133890.4399321,
+          249219930.06762677,
+          85153224.67893381
+        ],
+        "origin": [
+          -384133890.4399321,
+          249219930.06762677,
+          85153224.67893381
+        ],
+        "revision": "positions1-56335f1cd1e6c319b62bbe5dabb39fb6fbec4ee7ec6b991f03ffc0e4e93e1493-hierarchy1-ssb1",
+        "temporal_revision": "temporal-physical-6553c41837ac4da6268dac8e0e1b872a87aab528350d2a0d7ad957bd9aad058b",
+        "registry_revision": "56335f1cd1e6c319b62bbe5dabb39fb6fbec4ee7ec6b991f03ffc0e4e93e1493",
+        "radius_km": 203.56,
+        "resident": 1,
+        "meshes": 1,
+        "textures": 0,
+        "renderer_unchanged": true
+      }
+    },
+    "overview": {
+      "local_window": true,
+      "sky_ids": [
+        "earth",
+        "jupiter",
+        "mars",
+        "mercury",
+        "moon",
+        "neptune",
+        "saturn",
+        "uranus",
+        "venus"
+      ]
+    }
+  },
+  "independent_review": {
+    "centers": 467,
+    "epochs": 5,
+    "center_and_tangency_cases": 4670,
+    "null_gap_cases": 10,
+    "rounded_false_overlaps": 20000,
+    "overflow_witness_raw_rows": 65,
+    "sqlite_vm_steps": 1024,
+    "review_findings_resolved": [
+      "baseline catalogue links and aliases",
+      "identity promotion requires shared confirmed identifier",
+      "materialized broad-phase limit",
+      "hash unmodified assets before publication"
+    ]
+  },
+  "synthetic_affine": {
+    "scope": "local SQLite selection and deterministic affine solver, no HTTP or browser timings",
+    "100k": {
+      "prepare": {
+        "budgets": {
+          "candidate_logical_bytes": 2048,
+          "candidate_rows": 17,
+          "late_query_growth_mib": 32,
+          "raw_hits_with_overflow_witness": 65,
+          "rss_mib": 512,
+          "selection_p95_ms": 100,
+          "selection_p99_ms": 250
+        },
+        "byte_scope": "SQLite result fields, excluding SQLite page I/O and Python wrapper overhead",
+        "code_base": "e098ec8d44d63d8c6b154a6257f2afeebc5b2931",
+        "count": 100000,
+        "file_bytes": 24100864,
+        "file_sha256": {
+          "data/spatial_temporal.py": "4e3f4501f6cac202a976da9efee0af213fdbcd009a3ccbfffb795b04fe7351bb",
+          "data/temporal_index.py": "8b18af9c43387814769062a15a27baa327bb85e19c743464f928e148858cf4a5",
+          "tests/benchmark_disk_temporal.py": "5bce04eeb257384ca8bd3e6318dc11ce4e4676c666c95a63efe6617306a7a50d"
+        },
+        "fill_seconds": 1.8329745840019314,
+        "fsync_publish_seconds": 0.00024524999025743455,
+        "hardware": [
+          "Chip: Apple M1 Pro",
+          "Total Number of Cores: 10 (8 Performance and 2 Efficiency)",
+          "Memory: 16 GB"
+        ],
+        "integrity_seconds": 0.11337737500434741,
+        "machine": "arm64",
+        "peak_rss_mib": 32.375,
+        "platform": "macOS-26.3-arm64-arm-64bit-Mach-O",
+        "python": "3.15.2",
+        "sqlite": "3.54.1",
+        "synthetic": true,
+        "total_seconds": 1.9507438330037985
+      },
+      "query": {
+        "budgets": {
+          "candidate_logical_bytes": 2048,
+          "candidate_rows": 17,
+          "late_query_growth_mib": 32,
+          "raw_hits_with_overflow_witness": 65,
+          "rss_mib": 512,
+          "selection_p95_ms": 100,
+          "selection_p99_ms": 250
+        },
+        "byte_scope": "SQLite result fields, excluding SQLite page I/O and Python wrapper overhead",
+        "cases": {
+          "dense": {
+            "candidate_logical_bytes_max": 1280,
+            "candidate_rows_max": 16,
+            "evaluations_per_request": 2032.0,
+            "position_logical_bytes_per_request": 312576.0,
+            "raw_candidates_max_or_overflow_witness": 32,
+            "selection_and_frame_validation_ms": {
+              "max": 13.538375,
+              "p50": 9.688125,
+              "p95": 10.296042,
+              "p99": 11.332458
+            },
+            "selection_ms": {
+              "max": 0.684667,
+              "p50": 0.064542,
+              "p95": 0.102792,
+              "p99": 0.192041
+            },
+            "sqlite_cold_connection_page_bytes_max": 86016,
+            "sqlite_vm_steps_max": 1148
+          },
+          "empty": {
+            "candidate_logical_bytes_max": 0,
+            "candidate_rows_max": 0,
+            "evaluations_per_request": 0.0,
+            "position_logical_bytes_per_request": 0.0,
+            "raw_candidates_max_or_overflow_witness": 0,
+            "selection_and_frame_validation_ms": {
+              "max": 0.149875,
+              "p50": 0.006458,
+              "p95": 0.008541,
+              "p99": 0.094
+            },
+            "selection_ms": {
+              "max": 0.148542,
+              "p50": 0.006333,
+              "p95": 0.006916,
+              "p99": 0.093375
+            },
+            "sqlite_cold_connection_page_bytes_max": 16384,
+            "sqlite_vm_steps_max": 70
+          },
+          "overflow": {
+            "candidate_logical_bytes_max": 16,
+            "candidate_rows_max": 1,
+            "evaluations_per_request": 0.0,
+            "position_logical_bytes_per_request": 0.0,
+            "raw_candidates_max_or_overflow_witness": 65,
+            "selection_ms": {
+              "max": 1.982,
+              "p50": 0.048,
+              "p95": 0.054917,
+              "p99": 0.173625
+            },
+            "sqlite_cold_connection_page_bytes_max": 212992,
+            "sqlite_vm_steps_max": 1146
+          },
+          "sparse": {
+            "candidate_logical_bytes_max": 80,
+            "candidate_rows_max": 1,
+            "evaluations_per_request": 127.0,
+            "position_logical_bytes_per_request": 19875.0,
+            "raw_candidates_max_or_overflow_witness": 2,
+            "selection_and_frame_validation_ms": {
+              "max": 2.94025,
+              "p50": 0.617542,
+              "p95": 0.760708,
+              "p99": 0.928959
+            },
+            "selection_ms": {
+              "max": 1.479792,
+              "p50": 0.012,
+              "p95": 0.052583,
+              "p99": 0.135375
+            },
+            "sqlite_cold_connection_page_bytes_max": 49152,
+            "sqlite_vm_steps_max": 143
+          }
+        },
+        "code_base": "e098ec8d44d63d8c6b154a6257f2afeebc5b2931",
+        "count": 100000,
+        "cycles_per_case": 200,
+        "envelopes": 24242,
+        "file_bytes": 24100864,
+        "file_sha256": {
+          "data/spatial_temporal.py": "4e3f4501f6cac202a976da9efee0af213fdbcd009a3ccbfffb795b04fe7351bb",
+          "data/temporal_index.py": "8b18af9c43387814769062a15a27baa327bb85e19c743464f928e148858cf4a5",
+          "tests/benchmark_disk_temporal.py": "5bce04eeb257384ca8bd3e6318dc11ce4e4676c666c95a63efe6617306a7a50d"
+        },
+        "hardware": [
+          "Chip: Apple M1 Pro",
+          "Total Number of Cores: 10 (8 Performance and 2 Efficiency)",
+          "Memory: 16 GB"
+        ],
+        "machine": "arm64",
+        "peak_rss_mib": 30.015625,
+        "platform": "macOS-26.3-arm64-arm-64bit-Mach-O",
+        "python": "3.15.2",
+        "revision": "synthetic-temporal-94653c95c53ba5cf02ecce8fec4211576392b61e49e29d99284807575f89b56b",
+        "sector_count": 782,
+        "sqlite": "3.54.1",
+        "start_peak_rss_mib": 28.046875,
+        "synthetic": true
+      }
+    },
+    "1m": {
+      "prepare": {
+        "budgets": {
+          "candidate_logical_bytes": 2048,
+          "candidate_rows": 17,
+          "late_query_growth_mib": 32,
+          "raw_hits_with_overflow_witness": 65,
+          "rss_mib": 512,
+          "selection_p95_ms": 100,
+          "selection_p99_ms": 250
+        },
+        "byte_scope": "SQLite result fields, excluding SQLite page I/O and Python wrapper overhead",
+        "code_base": "e098ec8d44d63d8c6b154a6257f2afeebc5b2931",
+        "count": 1000000,
+        "file_bytes": 244056064,
+        "file_sha256": {
+          "data/spatial_temporal.py": "4e3f4501f6cac202a976da9efee0af213fdbcd009a3ccbfffb795b04fe7351bb",
+          "data/temporal_index.py": "8b18af9c43387814769062a15a27baa327bb85e19c743464f928e148858cf4a5",
+          "tests/benchmark_disk_temporal.py": "5bce04eeb257384ca8bd3e6318dc11ce4e4676c666c95a63efe6617306a7a50d"
+        },
+        "fill_seconds": 22.047831791991484,
+        "fsync_publish_seconds": 0.0009200419881381094,
+        "hardware": [
+          "Chip: Apple M1 Pro",
+          "Total Number of Cores: 10 (8 Performance and 2 Efficiency)",
+          "Memory: 16 GB"
+        ],
+        "integrity_seconds": 1.5633327499963343,
+        "machine": "arm64",
+        "peak_rss_mib": 30.25,
+        "platform": "macOS-26.3-arm64-arm-64bit-Mach-O",
+        "python": "3.15.2",
+        "sqlite": "3.54.1",
+        "synthetic": true,
+        "total_seconds": 23.616369667011895
+      },
+      "query": {
+        "budgets": {
+          "candidate_logical_bytes": 2048,
+          "candidate_rows": 17,
+          "late_query_growth_mib": 32,
+          "raw_hits_with_overflow_witness": 65,
+          "rss_mib": 512,
+          "selection_p95_ms": 100,
+          "selection_p99_ms": 250
+        },
+        "byte_scope": "SQLite result fields, excluding SQLite page I/O and Python wrapper overhead",
+        "cases": {
+          "dense": {
+            "candidate_logical_bytes_max": 1280,
+            "candidate_rows_max": 16,
+            "evaluations_per_request": 2032.0,
+            "position_logical_bytes_per_request": 312576.0,
+            "raw_candidates_max_or_overflow_witness": 32,
+            "selection_and_frame_validation_ms": {
+              "max": 23.782833,
+              "p50": 9.89925,
+              "p95": 11.390083,
+              "p99": 14.905917
+            },
+            "selection_ms": {
+              "max": 0.19975,
+              "p50": 0.076416,
+              "p95": 0.134209,
+              "p99": 0.173208
+            },
+            "sqlite_cold_connection_page_bytes_max": 98304,
+            "sqlite_vm_steps_max": 1151
+          },
+          "empty": {
+            "candidate_logical_bytes_max": 0,
+            "candidate_rows_max": 0,
+            "evaluations_per_request": 0.0,
+            "position_logical_bytes_per_request": 0.0,
+            "raw_candidates_max_or_overflow_witness": 0,
+            "selection_and_frame_validation_ms": {
+              "max": 0.125791,
+              "p50": 0.006791,
+              "p95": 0.01,
+              "p99": 0.108917
+            },
+            "selection_ms": {
+              "max": 0.124833,
+              "p50": 0.006625,
+              "p95": 0.009708,
+              "p99": 0.10825
+            },
+            "sqlite_cold_connection_page_bytes_max": 16384,
+            "sqlite_vm_steps_max": 70
+          },
+          "overflow": {
+            "candidate_logical_bytes_max": 16,
+            "candidate_rows_max": 1,
+            "evaluations_per_request": 0.0,
+            "position_logical_bytes_per_request": 0.0,
+            "raw_candidates_max_or_overflow_witness": 65,
+            "selection_ms": {
+              "max": 0.184958,
+              "p50": 0.049459,
+              "p95": 0.057584,
+              "p99": 0.175416
+            },
+            "sqlite_cold_connection_page_bytes_max": 221184,
+            "sqlite_vm_steps_max": 1149
+          },
+          "sparse": {
+            "candidate_logical_bytes_max": 80,
+            "candidate_rows_max": 1,
+            "evaluations_per_request": 127.0,
+            "position_logical_bytes_per_request": 19875.0,
+            "raw_candidates_max_or_overflow_witness": 2,
+            "selection_and_frame_validation_ms": {
+              "max": 1.009875,
+              "p50": 0.61375,
+              "p95": 0.734792,
+              "p99": 0.86925
+            },
+            "selection_ms": {
+              "max": 0.277791,
+              "p50": 0.012542,
+              "p95": 0.05675,
+              "p99": 0.130625
+            },
+            "sqlite_cold_connection_page_bytes_max": 61440,
+            "sqlite_vm_steps_max": 146
+          }
+        },
+        "code_base": "e098ec8d44d63d8c6b154a6257f2afeebc5b2931",
+        "count": 1000000,
+        "cycles_per_case": 200,
+        "envelopes": 242203,
+        "file_bytes": 244056064,
+        "file_sha256": {
+          "data/spatial_temporal.py": "4e3f4501f6cac202a976da9efee0af213fdbcd009a3ccbfffb795b04fe7351bb",
+          "data/temporal_index.py": "8b18af9c43387814769062a15a27baa327bb85e19c743464f928e148858cf4a5",
+          "tests/benchmark_disk_temporal.py": "5bce04eeb257384ca8bd3e6318dc11ce4e4676c666c95a63efe6617306a7a50d"
+        },
+        "hardware": [
+          "Chip: Apple M1 Pro",
+          "Total Number of Cores: 10 (8 Performance and 2 Efficiency)",
+          "Memory: 16 GB"
+        ],
+        "machine": "arm64",
+        "peak_rss_mib": 30.21875,
+        "platform": "macOS-26.3-arm64-arm-64bit-Mach-O",
+        "python": "3.15.2",
+        "revision": "synthetic-temporal-e8cff433b991a9ac23fec00fd548cede980319ff468e1084bff20c212171d0f5",
+        "sector_count": 7813,
+        "sqlite": "3.54.1",
+        "start_peak_rss_mib": 27.671875,
+        "synthetic": true
+      }
+    }
+  },
+  "frontend": {
+    "tests": 295,
+    "coverage_percent": {
+      "lines": 97.49,
+      "statements": 95.95,
+      "functions": 96.39,
+      "branches": 89.61
+    },
+    "vite_build": true
+  },
+  "backend": {
+    "tests": 403,
+    "duration_seconds": 232.734,
+    "branch_aware_coverage_percent": 96.15,
+    "sectors_coverage_percent": 100.0
+  }
+}

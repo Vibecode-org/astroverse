@@ -1,0 +1,301 @@
+{
+  "format": "astroverse-physical-import/1",
+  "source": {
+    "checked_at": "2026-11-26",
+    "inventory_url": "https://ssd-api.jpl.nasa.gov/doc/horizons.html",
+    "selection": "Three numbered main-belt bodies selected after Horizons kernel and identity audit.",
+    "gaps": []
+  },
+  "records": [
+    {
+      "body": {
+        "id": "ceres",
+        "name": "Церера",
+        "kind": "dwarf_planet",
+        "color": "#b0aaa2",
+        "target": 20000001,
+        "identity_type": "body_center",
+        "parent_id": "sun",
+        "model_id": "jpl-horizons-ceres",
+        "chain": [
+          [
+            0,
+            10
+          ],
+          [
+            10,
+            20000001
+          ]
+        ],
+        "aliases": [
+          "Ceres",
+          "1 Ceres",
+          "(1) Ceres",
+          "1_ceres",
+          "A801 AA"
+        ],
+        "identifiers": {
+          "NAIF": "20000001",
+          "MPC": "1"
+        },
+        "card_id": "ceres"
+      },
+      "model": {
+        "id": "jpl-horizons-ceres",
+        "provider": "NASA/JPL",
+        "model": "Horizons JPL#48, heliocentric SPK type 21 + DE440s Sun",
+        "provider_revision": "Horizons_SPK:JPL#48",
+        "revision": "horizons-spk21-de440s-e299871838eb5d3c",
+        "solver": "jpl-spk-chain",
+        "source": "NASA/JPL Horizons SPK JPL#48",
+        "source_url": "https://ssd.jpl.nasa.gov/api/horizons.api?format=json&COMMAND=%271%3B%27&EPHEM_TYPE=SPK&START_TIME=%272000-01-01%27&STOP_TIME=%272030-01-01%27&OBJ_DATA=NO",
+        "asset": "pilot-ceres.bsp",
+        "sha256": "e299871838eb5d3c5f50fc5a1e7e510ba4fcd87411b0c552fba71c3fe854beff",
+        "axes": "right-handed equatorial XYZ, NAIF frame 1 (J2000/ICRF)",
+        "reference_system": "ICRF",
+        "origin": "solar_system_barycenter",
+        "unit": "km",
+        "identity_namespace": "NAIF",
+        "time_scale": "TDB",
+        "utc_interval": [
+          "2000-01-01T00:00:00+00:00",
+          "2027-06-28T00:00:00+00:00"
+        ],
+        "tdb_jd_interval": [
+          2451544.5,
+          2462502.5
+        ],
+        "interval_end": "exclusive",
+        "source_epoch": null,
+        "source_epoch_status": "time-dependent ephemeris, not a catalog epoch",
+        "accuracy": null,
+        "accuracy_status": "absolute trajectory uncertainty is not included in the kernel",
+        "chain_assets": [
+          "jpl-de440s",
+          null
+        ]
+      },
+      "coverage": [
+        [
+          2451544.5,
+          2462502.5
+        ]
+      ],
+      "visual": {
+        "id": "ceres",
+        "target": 20000001,
+        "shape": null,
+        "size": {
+          "mean_radius_km": 469.7,
+          "source_id": "horizons-ceres-physical"
+        },
+        "orientation": null,
+        "surface": null,
+        "photometry": null
+      }
+    },
+    {
+      "body": {
+        "id": "pallas",
+        "name": "Паллада",
+        "kind": "asteroid",
+        "color": "#8f8b85",
+        "target": 20000002,
+        "identity_type": "body_center",
+        "parent_id": "sun",
+        "model_id": "jpl-horizons-pallas",
+        "chain": [
+          [
+            0,
+            10
+          ],
+          [
+            10,
+            20000002
+          ]
+        ],
+        "aliases": [
+          "Pallas",
+          "2 Pallas",
+          "(2) Pallas",
+          "2_pallas",
+          "A802 FA"
+        ],
+        "identifiers": {
+          "NAIF": "20000002",
+          "MPC": "2"
+        },
+        "card_id": "2_pallas"
+      },
+      "model": {
+        "id": "jpl-horizons-pallas",
+        "provider": "NASA/JPL",
+        "model": "Horizons JPL#74, heliocentric SPK type 21 + DE440s Sun",
+        "provider_revision": "Horizons_SPK:JPL#74",
+        "revision": "horizons-spk21-de440s-8cfbda41ef860d86",
+        "solver": "jpl-spk-chain",
+        "source": "NASA/JPL Horizons SPK JPL#74",
+        "source_url": "https://ssd.jpl.nasa.gov/api/horizons.api?format=json&COMMAND=%272%3B%27&EPHEM_TYPE=SPK&START_TIME=%272000-01-01%27&STOP_TIME=%272030-01-01%27&OBJ_DATA=NO",
+        "asset": "pilot-pallas.bsp",
+        "sha256": "8cfbda41ef860d865d161f822901db9aab605290e61bfff764003d6618510792",
+        "axes": "right-handed equatorial XYZ, NAIF frame 1 (J2000/ICRF)",
+        "reference_system": "ICRF",
+        "origin": "solar_system_barycenter",
+        "unit": "km",
+        "identity_namespace": "NAIF",
+        "time_scale": "TDB",
+        "utc_interval": [
+          "2000-01-01T00:00:00+00:00",
+          "2027-06-28T00:00:00+00:00"
+        ],
+        "tdb_jd_interval": [
+          2451544.5,
+          2462502.5
+        ],
+        "interval_end": "exclusive",
+        "source_epoch": null,
+        "source_epoch_status": "time-dependent ephemeris, not a catalog epoch",
+        "accuracy": null,
+        "accuracy_status": "absolute trajectory uncertainty is not included in the kernel",
+        "chain_assets": [
+          "jpl-de440s",
+          null
+        ]
+      },
+      "coverage": [
+        [
+          2451544.5,
+          2462502.5
+        ]
+      ],
+      "visual": {
+        "id": "pallas",
+        "target": 20000002,
+        "shape": null,
+        "size": {
+          "mean_radius_km": 256.5,
+          "source_id": "horizons-pallas-physical"
+        },
+        "orientation": null,
+        "surface": null,
+        "photometry": null
+      }
+    },
+    {
+      "body": {
+        "id": "vesta",
+        "name": "Веста",
+        "kind": "asteroid",
+        "color": "#8f8b85",
+        "target": 20000004,
+        "identity_type": "body_center",
+        "parent_id": "sun",
+        "model_id": "jpl-horizons-vesta",
+        "chain": [
+          [
+            0,
+            10
+          ],
+          [
+            10,
+            20000004
+          ]
+        ],
+        "aliases": [
+          "Vesta",
+          "4 Vesta",
+          "(4) Vesta",
+          "4_vesta",
+          "A807 FA"
+        ],
+        "identifiers": {
+          "NAIF": "20000004",
+          "MPC": "4"
+        },
+        "card_id": "4_vesta"
+      },
+      "model": {
+        "id": "jpl-horizons-vesta",
+        "provider": "NASA/JPL",
+        "model": "Horizons JPL#36, heliocentric SPK type 21 + DE440s Sun",
+        "provider_revision": "Horizons_SPK:JPL#36",
+        "revision": "horizons-spk21-de440s-ef712f8aa32d9801",
+        "solver": "jpl-spk-chain",
+        "source": "NASA/JPL Horizons SPK JPL#36",
+        "source_url": "https://ssd.jpl.nasa.gov/api/horizons.api?format=json&COMMAND=%274%3B%27&EPHEM_TYPE=SPK&START_TIME=%272000-01-01%27&STOP_TIME=%272030-01-01%27&OBJ_DATA=NO",
+        "asset": "pilot-vesta.bsp",
+        "sha256": "ef712f8aa32d98013247425cddc3ac43c1fc61e5862d8b21720e8d6ead47ff77",
+        "axes": "right-handed equatorial XYZ, NAIF frame 1 (J2000/ICRF)",
+        "reference_system": "ICRF",
+        "origin": "solar_system_barycenter",
+        "unit": "km",
+        "identity_namespace": "NAIF",
+        "time_scale": "TDB",
+        "utc_interval": [
+          "2000-01-01T00:00:00+00:00",
+          "2027-06-28T00:00:00+00:00"
+        ],
+        "tdb_jd_interval": [
+          2451544.5,
+          2462502.5
+        ],
+        "interval_end": "exclusive",
+        "source_epoch": null,
+        "source_epoch_status": "time-dependent ephemeris, not a catalog epoch",
+        "accuracy": null,
+        "accuracy_status": "absolute trajectory uncertainty is not included in the kernel",
+        "chain_assets": [
+          "jpl-de440s",
+          null
+        ]
+      },
+      "coverage": [
+        [
+          2451544.5,
+          2462502.5
+        ]
+      ],
+      "visual": {
+        "id": "vesta",
+        "target": 20000004,
+        "shape": null,
+        "size": {
+          "mean_radius_km": 261.385,
+          "source_id": "horizons-vesta-physical"
+        },
+        "orientation": null,
+        "surface": null,
+        "photometry": null
+      }
+    }
+  ],
+  "visual_sources": [
+    {
+      "id": "horizons-ceres-physical",
+      "title": "NASA/JPL Horizons (1) Ceres physical parameters",
+      "url": "https://ssd.jpl.nasa.gov/api/horizons.api?format=json&COMMAND=%271%3B%27&EPHEM_TYPE=SPK&START_TIME=%272000-01-01%27&STOP_TIME=%272030-01-01%27&OBJ_DATA=NO",
+      "revision": "Horizons_SPK:JPL#48",
+      "sha256": "e299871838eb5d3c5f50fc5a1e7e510ba4fcd87411b0c552fba71c3fe854beff",
+      "notes": "RAD in km from the Horizons SPK source comments. Shape, orientation, surface and photometry are not specified here.",
+      "license": null
+    },
+    {
+      "id": "horizons-pallas-physical",
+      "title": "NASA/JPL Horizons (2) Pallas physical parameters",
+      "url": "https://ssd.jpl.nasa.gov/api/horizons.api?format=json&COMMAND=%272%3B%27&EPHEM_TYPE=SPK&START_TIME=%272000-01-01%27&STOP_TIME=%272030-01-01%27&OBJ_DATA=NO",
+      "revision": "Horizons_SPK:JPL#74",
+      "sha256": "8cfbda41ef860d865d161f822901db9aab605290e61bfff764003d6618510792",
+      "notes": "RAD in km from the Horizons SPK source comments. Shape, orientation, surface and photometry are not specified here.",
+      "license": null
+    },
+    {
+      "id": "horizons-vesta-physical",
+      "title": "NASA/JPL Horizons (4) Vesta physical parameters",
+      "url": "https://ssd.jpl.nasa.gov/api/horizons.api?format=json&COMMAND=%274%3B%27&EPHEM_TYPE=SPK&START_TIME=%272000-01-01%27&STOP_TIME=%272030-01-01%27&OBJ_DATA=NO",
+      "revision": "Horizons_SPK:JPL#36",
+      "sha256": "ef712f8aa32d98013247425cddc3ac43c1fc61e5862d8b21720e8d6ead47ff77",
+      "notes": "RAD in km from the Horizons SPK source comments. Shape, orientation, surface and photometry are not specified here.",
+      "license": null
+    }
+  ]
+}

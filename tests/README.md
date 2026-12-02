@@ -38,18 +38,15 @@ volumes. Основной compose не переключается, synthetic д�
 Нужны системный Chrome и установленный Chrome DevTools MCP. Обычная сцена:
 
 ```bash
-python3 tests/browser_physical_mcp.py --catalog 3471 --solar-centers 463
+python3 tests/browser_physical_registry_mcp.py --body ceres --body pallas --body vesta --body hygiea --report /tmp/pilot-chrome.json
 python3 tests/browser_mcp.py --catalog 3471 --report /tmp/astroverse-legacy.json
-python3 tests/browser_navigation_mcp.py --report /tmp/astroverse-navigation.json
 python3 tests/browser_depth_mcp.py --report /tmp/astroverse-depth.json
-python3 tests/browser_stellar_sky_mcp.py --gpu hardware --report /tmp/astroverse-stellar-hardware.json
-python3 tests/browser_stellar_sky_mcp.py --gpu swiftshader --report /tmp/astroverse-stellar-swiftshader.json
 ```
 
-Для повтора подлёта к Сатурну на дате пользовательского кадра добавьте
-`--date 2026-11-25T06:14:25`. Прогон сверяет пиксели диска и кольца B
-при одной физической позе в обзоре, в полёте до и после выбора и в фокусе.
-
+Исторические сценарии `browser_physical_mcp.py`, `browser_navigation_mcp.py`
+и `browser_stellar_sky_mcp.py` со штатным базовым URL ожидают публикации с
+фиксированным числом центров в обзоре. Для постраничного штатного реестра
+используйте `browser_physical_registry_mcp.py`.
 Остальные runners: `browser_lod_mcp.py` (picking/Retina/hysteresis),
 `browser_positions_recovery_mcp.py` (409/errors), `browser_latency_mcp.py`
 (Now/jitter), `browser_time_bounds_mcp.py` (UTC),
@@ -174,7 +171,8 @@ API, not massive positions.
 
 ## Temporal physical streaming slice
 
-Для штатной солнечной публикации с 463 центрами запустите из корня проекта:
+Для воспроизведения проверок прежней солнечной публикации с 463 центрами
+на стеке с явно закреплённым legacy temporal DB запустите из корня проекта:
 
 ```bash
 python3 -m tests.verify_solar_publication --omit-id moon-s-2005-s-1 moon-s-2009-s-1 --report /tmp/solar-http.json
@@ -231,9 +229,33 @@ independently checks swept completeness/seams/tangency/null/reversal/exact
 requested-time payloads. New route tests: publication conflicts, malformed index/
 model, per-publication interval 422 before 304, native-slot retention after timeout.
 
-## Real DE440s temporal envelopes
+## Disk physical registry
 
-The default index is `data/runtime/temporal.sqlite` in the existing runtime
+Run the ordinary Compose stack locally or supply an isolated frontend URL.
+Publication commands and clean-install behavior are in [STARTUP](../docs/STARTUP.md).
+
+```bash
+python3 -m tests.benchmark_disk_temporal build /tmp/physical-100k.sqlite --count 100000
+python3 -m tests.benchmark_disk_temporal query /tmp/physical-100k.sqlite
+python3 -m tests.benchmark_disk_temporal build /tmp/physical-1m.sqlite --count 1000000
+python3 -m tests.benchmark_disk_temporal query /tmp/physical-1m.sqlite
+python3 -m tests.verify_solar_publication --base http://localhost:5173 \
+  --registry-extension --omit-id moon-s-2005-s-1 moon-s-2009-s-1 --report /tmp/solar-http.json
+python3 tests/browser_physical_registry_mcp.py --base http://localhost:5173 \
+  --body ceres --body pallas --body vesta --body hygiea --report /tmp/pilot-chrome.json
+python3 -m tests.verify_pilot_ephemerides data/ephemeris/pilot.json \
+  data/ephemeris/pilot-add-hygiea.json data/ephemeris/pilot-update-ceres.json \
+  --base http://localhost:5173 --report /tmp/pilot-cspice.json
+```
+
+The CSPICE oracle requires `spiceypy==8.4.0` in addition to backend dependencies.
+The synthetic benchmark measures SQLite selection and affine evaluations
+locally and records cold-connection page cache misses when the SQLite CLI
+is available. HTTP response limits are checked separately.
+
+## Baseline DE440s temporal envelopes
+
+The legacy baseline index is `data/runtime/temporal.sqlite` in the existing runtime
 volume. Startup validates the pinned BSP and the selected index. It provisions
 a missing default file offline. `ASTROVERSE_REAL_TEMPORAL_PATH` selects an
 existing file inside the backend container. To recover a damaged publication,
@@ -267,6 +289,8 @@ measured budgets, cold samples and reproduction commands in the sprint report.
 Схема и параметры карт опубликованы в [PLANET_VISUALS](../docs/PLANET_VISUALS.md).
 Ракурсы сохраняются с фиксированной UTC, FOV и геометрией камеры. Автофокус
 замеряется отдельным сценарием, так как у версий меняется положение камеры.
+Первые две команды относятся к стеку со старой 463-центровой публикацией.
+Для текущего дискового реестра см. [проверки пилота](#disk-physical-registry).
 
 ```bash
 python3 -m tests.verify_solar_publication \

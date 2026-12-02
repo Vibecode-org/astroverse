@@ -1,7 +1,6 @@
 # ROADMAP — Astroverse
 
-2026-11-25. `[x]` проверено, `[~]` частично, `[ ]` открыто. Номера/статусы
-сохранены; правка документации не означает приёмку.
+2026-11-27. `[x]` проверено, `[~]` частично, `[ ]` открыто.
 Результаты — [TEST_COVERAGE](docs/TEST_COVERAGE.md), команды — [tests/README](tests/README.md).
 
 ## Цель и порядок
@@ -9,13 +8,16 @@
 Все известные на дату обновления астрономические тела; coverage/gaps источников
 учитываются. Миллион записей и S-100k — рубежи, не предел каталога. Рабочие
 данные тел/моделей — в обновляемой БД; JSON допустим для API/fixtures/tooling.
-Startup/offline SQLite и backup/restore приняты; общий body/model registry открыт.
+Startup/offline SQLite и backup/restore приняты. Реестр физических моделей
+доступен с пилотными SPK; расширение на другие источники открыто.
 
-**Расширение физической Солнечной системы (3.3 и 10.4).** Обычная сцена
-публикует 463 центра с проверенным покрытием действующих диапазонов UTC/TDB.
-В их числе Солнце, восемь планет и 454 спутника, включая Луну. Работают поиск,
-карточки, фокус, выбранная дата и Now. Прежние пять центров повторно проверены.
-[Приёмка публикации](docs/reports/solar_system_verified_publication.json)
+**Расширение физической Солнечной системы (3.3, 10.0.1 и 10.4).** Штатная сцена
+публикует 467 центров в 19 секторах. К Солнцу, восьми планетам и 454 спутникам
+добавлены Церера, Паллада, Веста и Гигея. Дисковый реестр и R-tree образуют
+согласованную ревизию с научными ресурсами. Гигея добавлена через данные;
+актив Цереры затем обновлён тем же способом. Работают поиск, карточки, фокус,
+выбранная дата, реверс и Now. [Команды обновления](docs/STARTUP.md) ·
+[Приёмка](docs/TEST_COVERAGE.md)
 
 В официальной сверке 2026-11-18 465 тел, включая 456 спутников. Для
 `S/2009 S 1` подтверждённой эфемериды нет на всём рабочем диапазоне. Для
@@ -24,7 +26,7 @@ SAT393 имеет скачки между дугами. Оба тела оста
 пробелов и пропущены в публикации полного интервала.
 [Исходная сверка и данные источников](docs/reports/solar_system_acceptance.json)
 
-В дальнейшем остаются общий временной индекс и массовый physical streaming
+В дальнейшем остаются массовые реальные позиции и physical streaming
 (3.3), инфраструктурная приёмка (3.9/6), расширение источников и моделей
 (10.0.1/10.3/10.4), реальный S-100k, поверхности и релиз. Полёт и synthetic
 S-100k — параллельная продуктовая ветка. Вне v1.0 остаются VR, моды,
@@ -67,17 +69,17 @@ WebGL+пользовательский сценарий. Frame/origin/unit/epoch
 - [x] 3.0 Snapshot/physics контракты раздельны; snapshot `at` всегда422.
 - [x] 3.1 SQLite R-tree/grid/octree,parent families,frames/null.
 - [x] 3.2 Bounded nearby/page/locate,snapshot pin/409,ETag; limits до304.
-- [~] 3.3 Штатная solar-публикация из 463 центров использует 15 секторов,
-  составные огибающие SPK, temporal SQLite и атомарный кадр с проверкой времени
-  и ревизий. Synthetic affine 100k/1 млн проверены отдельно. Общий временной
-  индекс и массовые реальные положения открыты. [Контракт и бюджеты](docs/PHYSICAL_STREAMING.md)
+- [~] 3.3 Дисковый R-tree выбирает запрошенные сектора по времени и положению.
+  Штатная публикация использует 19 секторов при лимите 16 на запрос.
+  Synthetic affine 100k/1 млн проверены через тот же отбор. Массовые реальные
+  положения и эксплуатационная нагрузка открыты. [Контракт и бюджеты](docs/PHYSICAL_STREAMING.md)
 - [~] 3.4 Ограниченные CPU/GPU budgets/cache/residency проверены; общий GPU manager открыт.
 - [x] 3.5 DiskCatalog,streaming JSON→SQLite на seed/100k/1млн; старый online builder списочный.
 - [x] 3.6 Separate sector/filtered caches8MiB,full BLOB chunks64KiB.
 - [~] 3.7 A:bounded SBDB import/staging/manifest/atomic publication принят.
   Ограниченный B:local card/graph/search/cell updates,no-op/split/merge/old readers/
   concurrent writers/crash проверены. Copy/hash/integrity/legacy остаются O(N),
-  full imports не локальный patch; весь B и общий body/model DB registry открыты.
+  full imports не локальный patch; весь B остаётся открытым.
   Pinned SQLite,offline volume lifecycle,явная migration,backup/restore
   приняты отдельно. [Контракт](docs/SECTORS.md), [lifecycle](docs/STARTUP.md).
 - [~] 3.8 Штатная солнечная сцена использует угловой LOD, глубину эллипсоидов
@@ -164,9 +166,9 @@ resources и source freshness/import/solver/workers/disk/backup metrics.
 - [~] 10.0 `visuals/1` в SQLite задаёт форму, размер, ориентацию, карту
   и фотометрию с отдельными источниками и `null` для пробелов. Элементы и
   эпохи других орбитальных моделей остаются открыты.
-- [~] 10.0.1 Opt-in5centers/source registry и SBDB import приняты; общий дисковый
-  реестр/aliases/source adapters/coverage/refresh открыты. Новый объект модели
-  не должен требовать ID-ветки scene/solver; ambiguity остаётся unknown.
+- [~] 10.0.1 Дисковый реестр публикует идентичности, алиасы, связи, SPK-модели,
+  визуальные данные и покрытие. Добавление тела проверено без изменений
+  scene/solver. Расширение источников и форматов открыто.
 - [~] 10.1 UTC/TDB,pause/reverse/same-date return5centers приняты; общая ориентация,
   legacy time-state и ±100лет открыты. Состояние — функция времени без накопления.
 - [~] 10.2 59 моделей IAU PCK с периодическими членами проверены по CSPICE
@@ -175,9 +177,10 @@ resources и source freshness/import/solver/workers/disk/backup metrics.
   Земли и Луны и абсолютная точность положения деталей карт остаются открыты.
 - [ ] 10.3 Kepler/elements+rates/full phase/orientation/epoch,body-center/barycenter,
   lunar node precession. Неполное экзопланетное решение не requested-time position.
-- [~] 10.4 Приняты 463 геометрических центра по закреплённым DE440s и SPK
-  планетных систем. Для двух спутников Сатурна остаются пробелы источников.
-  [Покрытие по телам и численные эталоны](docs/reports/solar_system_verified_publication.json)
+- [~] 10.4 Приняты 463 центра по DE440s и планетным SPK и четыре малых тела
+  по Horizons SPK type 21. Для двух спутников Сатурна остаются пробелы.
+  [Солнечные регрессии](docs/reports/solar_system_verified_publication.json) ·
+  [Пилот CSPICE](docs/reports/pilot_ephemerides.json)
 - [~] 10.5 Float64/floating origin/linear transforms5centers приняты; массовая
   hierarchy/LOD открыта. Проекции сохраняют направления из одной точки наблюдения.
 - [~] 10.6 39 записей фотометрии, ламбертова фаза и освещение от Солнца того

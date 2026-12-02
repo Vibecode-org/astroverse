@@ -21,3 +21,40 @@ centers continue to use the DE440s file above.
 The release report records original NASA/JPL source URLs, exact extracted
 byte ranges, checksums, the JUP365 barycenter segment used for JUP347 and
 the unchanged SAT480 asset. [Publication evidence](../../docs/reports/solar_system_verified_publication.json)
+
+## Horizons small-body kernels
+
+The source audit of 2026-11-26 selected Ceres (JPL#48, NAIF 20000001),
+Pallas (JPL#74, 20000002), Vesta (JPL#36, 20000004) and Hygiea (JPL#129,
+20000010). The three import manifests describe the initial publication,
+the Hygiea addition and the wider Ceres SPK resource. The replacement
+Ceres resource uses the same orbit solution JPL#48. Its native TDB coverage
+extends from 1999-01-01 through 2032-01-01. The publication uses the API
+interval for all four objects.
+
+The kernels encode Sun-relative positions in km, NAIF frame 1 (J2000/ICRF)
+and TDB seconds. The downloaded solutions use DE441 for the Sun. Astroverse
+adds the Sun state from the pinned DE440s to produce geometric ICRF/SSB
+positions. CSPICE independently evaluated the same compound chain.
+Absolute trajectory uncertainty remains unknown. The receipt includes
+raw and installed hashes, descriptor intervals and the exact source URLs.
+The installed copies clear the requester field in the DAF comments and
+preserve the scientific records and descriptors byte for byte.
+[Horizons API](https://ssd-api.jpl.nasa.gov/doc/horizons.html#spk) ·
+[NAIF SPK format](https://naif.jpl.nasa.gov/pub/naif/toolkit_docs/C/req/spk.html) ·
+[Source receipt](pilot-provenance.json) ·
+[Numerical verification](../../docs/reports/pilot_ephemerides.json)
+
+Prepare a new candidate on a machine with network access and the backend
+Python dependencies. The output directory is a new local staging bundle.
+Omit `--expect-solution` when intentionally accepting a newer Horizons
+solution.
+
+```sh
+python -m tests.prepare_horizons_spk \
+  --template data/ephemeris/pilot.json --body ceres \
+  --start 1999-01-01 --stop 2032-01-01 \
+  --expect-solution 'Horizons_SPK:JPL#48' --output /tmp/ceres-candidate
+python -m data.physical_publication --root /path/to/physical publish \
+  --import /tmp/ceres-candidate/manifest.json
+```

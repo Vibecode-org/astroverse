@@ -111,3 +111,22 @@ test('main hook composes scene/time/follow and routes canvas selections into Rea
   expect(setFollow).toHaveBeenCalledWith(true); unmount();
   renderHook(() => useThree({ ...options, objects: [] }));
 });
+
+test('reapplies the selected target after the solar scale rebuilds the scene', () => {
+  const earth = {id:'earth',name:'Earth',kind:'planet',scale:'solar',au:1};
+  const appRef = {current:{}}, setView = vi.fn(), setFollow = vi.fn(), setSelected = vi.fn();
+  const objects = [{id:'sun',name:'Sun',kind:'star',scale:'solar'}, earth];
+  const options = {appRef,setView,setFollow,setSelected,selected:earth,objects,follow:false,
+    simDate:new Date(0),setErrorDetails:vi.fn(),view:'solar'};
+  function Harness({solarScale}) {
+    const {mountRef} = useThree({...options,solarScale});
+    return <div ref={mountRef} />;
+  }
+  const {rerender} = render(<Harness solarScale="compact"/>);
+  expect(appRef.current.followObject).toBe(earth);
+  rerender(<Harness solarScale="real"/>);
+  expect(appRef.current.followObject).toBe(earth);
+  expect(appRef.current.followCamera).toBe(false);
+  expect(appRef.current.camera.position.toArray()).not.toEqual([0,90000,160000]);
+  expect(setFollow).not.toHaveBeenCalled();
+});

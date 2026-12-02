@@ -27,16 +27,23 @@ function useDebounce(value, delay) {
 
 function App() {
   const {
-    objects, selected, setSelected, query, setQuery,
+    objects, selected, sceneSelection, setSelected, query, setQuery,
     view, setView, follow, setFollow, loading,
     errorDetails, setErrorDetails, panelTab, setPanelTab,
     appRef, solarScale, setSolarScale,
   } = useObjectData();
 
-  const { simDate, setSimDate, timeMultiplier, setTimeMultiplier, isPaused, setIsPaused } = useTimeEngine();
+  const [nowMode, setNowMode] = useState(true);
+  const { simDate, setSimDate, timeMultiplier, setTimeMultiplier, isPaused, setIsPaused } = useTimeEngine({nowMode});
+  const onNow = () => {
+    setNowMode(true);
+    setSimDate(new Date());
+    setTimeMultiplier(1);
+    setIsPaused(false);
+  };
 
   const { mountRef } = useThree({
-    objects, view, setView, selected, setSelected, follow, setFollow,
+    objects, view, setView, selected:sceneSelection, setSelected, follow, setFollow,
     appRef, simDate, setErrorDetails, solarScale,
   });
 
@@ -131,11 +138,12 @@ function App() {
           <div><b>ASTROVERSE</b><small>ORBITAL TIME EXPLORER</small></div>
         </div>
         <TimeControls
-          setSimDate={setSimDate}
+          setSimDate={value => { setNowMode(false); setSimDate(value); }}
           isPaused={isPaused}
           setIsPaused={setIsPaused}
           timeMultiplier={timeMultiplier}
-          setTimeMultiplier={setTimeMultiplier}
+          setTimeMultiplier={value => { setNowMode(false); setTimeMultiplier(value); }}
+          onNow={onNow}
         />
         <div className="topmeta">
           <span className="liveDot" /> {objects.length} ТЕЛ

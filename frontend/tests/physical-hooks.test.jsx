@@ -256,6 +256,40 @@ it('does not turn permanent parameter/date errors into retries on every continuo
 const revised=revision=>({...frame,revision,coordinates:{...frame.coordinates,revision}});
 const manifest=value=>({...value,objects:[],sectors:[{id:'solar:verified',revision:value.revision}]});
 
+it('narrows an overflowing real overview before loading sectors and keeps sky references',async()=>{
+  const publish={...frame,registry_revision:'solar-current'};
+  const discovery={...manifest(publish),query:{anchor:'sun'},sun_position_km:[0,0,0],sky_positions_km:{earth:[1e8,0,0]}};
+  const fetcher=vi.fn().mockResolvedValueOnce(reply({detail:{code:'temporal_candidate_overflow'}},false,413))
+    .mockResolvedValueOnce(reply(discovery)).mockResolvedValueOnce(reply(publish));
+  vi.stubGlobal('fetch',fetcher);
+  const area={offset:[1e9,0,0],radius:9e9};
+  const hook=renderHook(()=>useVerifiedFrame(new Date(at),area,'sun',{profile:'physical-registry',narrowOverview:true}));
+  await waitFor(()=>expect(hook.result.current.frame?.localOverview).toBe(true));
+  const [wide,local,sector]=fetcher.mock.calls.map(([url])=>new URL(url,'http://localhost'));
+  expect(wide.searchParams.get('radius')).toBe('9000000000');
+  expect(local.searchParams.get('radius')).toBe('3000000');
+  expect(local.searchParams.get('dx')).toBe('0');
+  expect(local.searchParams.get('include_sky')).toBe('true');
+  expect(sector.searchParams.get('revision')).toBe(publish.revision);
+  expect(hook.result.current.frame.skyPositionsKm).toEqual(discovery.sky_positions_km);
+  hook.unmount();
+});
+
+it('clears an anchor coverage gap and resumes frames as continuous time crosses it',async()=>{
+  const milliseconds=Date.parse(at);
+  const fetcher=vi.fn().mockResolvedValueOnce(reply({detail:{code:'anchor_position_unavailable',message:'coverage gap'}},false,422))
+    .mockResolvedValueOnce(reply({...frame,evaluated_at:new Date(milliseconds+10000).toISOString()}));
+  vi.stubGlobal('fetch',fetcher);
+  const hook=renderHook(({ms})=>useVerifiedFrame(new Date(ms),null,'asteroid',{profile:'physical-registry',continuous:true}),
+    {initialProps:{ms:milliseconds}});
+  await waitFor(()=>expect(hook.result.current.error).toBe('coverage gap'));
+  expect(hook.result.current.frame).toBeNull();
+  expect(new URL(fetcher.mock.calls[0][0],'http://localhost').searchParams.get('radius')).toBe('3000000');
+  hook.rerender({ms:milliseconds+10000});
+  await waitFor(()=>expect(hook.result.current.frame?.evaluated_at).toBe(new Date(milliseconds+10000).toISOString()));
+  hook.unmount();
+});
+
 it.each(['different-body-revision','HTTP409'])('rediscovers and pins the whole selection after %s',async failure=>{
   const next=revised('r2');
   const fetcher=vi.fn().mockResolvedValueOnce(reply(manifest(frame)))

@@ -18,7 +18,7 @@ STOP_TDB = 2462502.5
 CORE = {'sun', 'earth', 'moon', 'mercury', 'venus'}
 
 
-def verify(base, inventory_path, accepted_ids):
+def verify(base, inventory_path, accepted_ids, *, registry_extension=False):
     metrics = {}
 
     def get(path, expected_status=200, **query):
@@ -56,8 +56,15 @@ def verify(base, inventory_path, accepted_ids):
         models.update((model['id'], model) for model in page['models'])
         offset = page['next_offset']
         assert offset is None or offset == len(rows), page
-    assert len(rows) == page['total'] == publication['supported_ids_total']
-    assert CORE <= rows.keys() <= expected.keys()
+    assert len(rows) == page['total']
+    if registry_extension:
+        assert sum(row['model_id'] is not None for row in rows.values()) == publication['supported_ids_total']
+        for oid in expected.keys() - accepted_ids:
+            assert rows[oid]['model_id'] is None
+        rows = {oid: row for oid, row in rows.items() if oid in accepted_ids}
+    else:
+        assert len(rows) == publication['supported_ids_total']
+        assert CORE <= rows.keys() <= expected.keys()
     assert rows.keys() == accepted_ids, (accepted_ids - rows.keys(), rows.keys() - accepted_ids)
 
     checks = {}
@@ -87,17 +94,46 @@ def verify(base, inventory_path, accepted_ids):
         'now': {'at': datetime.now(timezone.utc).isoformat(timespec='seconds')},
         'tdb_before_end': {'jd_tdb': math.nextafter(STOP_TDB, -math.inf)},
     }
+
+    def discover(q):
+        if not registry_extension:
+            result = get(prefix + '/nearby', **q)
+            return result, result['sectors']
+        # Broad phase uses an enclosing cube. Cover it with eight inclusive
+        # child cubes when admission rejects the parent's sector count.
+        from itertools import product
+
+        candidates = {}
+        accepted_manifest = None
+        pending = [((0, 0, 0), q['radius'], 0)]
+        while pending:
+            center, radius, depth = pending.pop()
+            args = dict(q, dx=center[0], dy=center[1], dz=center[2], radius=radius,
+                        ox=0, oy=0, oz=0)
+            try:
+                result = get(prefix + '/nearby', **args)
+            except AssertionError as exc:
+                _, status, body = exc.args[0]
+                assert status == 413 and depth < 6, (args, status, body)
+                half = radius / 2
+                pending.extend((tuple(value + delta*half for value, delta in zip(center, signs)), half, depth+1)
+                               for signs in product((-1, 1), repeat=3))
+                continue
+            accepted_manifest = result
+            candidates.update((sector['id'], sector) for sector in result['sectors'])
+        return accepted_manifest, candidates.values()
+
     for label, epoch in epochs.items():
         # 5e9 km centered at the Sun encloses all planetary systems in this
         # inventory throughout the verified dates.
         q = dict(anchor='sun', dx=0, dy=0, dz=0, radius=5e9, **epoch, **pin)
-        discovery = get(prefix + '/nearby', **q)
+        discovery, sectors = discover(q)
         epoch['evaluated_jd_tdb'] = discovery['jd_tdb']
         assert discovery['revision'] == pin['revision']
         assert discovery['temporal_revision'] == pin['temporal_revision']
         assert discovery['registry_revision'] == registry_revision
         candidate_members = {}
-        for sector in discovery['sectors']:
+        for sector in sectors:
             assert 0 < sector['object_count'] <= 128
             frame = get(prefix + '/sectors/' + quote(sector['id'], safe=':'), **epoch, **pin)
             for key in ('revision', 'temporal_revision', 'registry_revision', 'jd_tdb', 'evaluated_at'):
@@ -109,6 +145,8 @@ def verify(base, inventory_path, accepted_ids):
             offsets = {body['id']: body['offset_km'] for body in hierarchy['bodies']}
             for row in frame['objects']:
                 oid, position = row['id'], row['position']
+                if registry_extension and oid not in rows:
+                    continue
                 assert oid in rows and oid not in candidate_members
                 assert row['status'] == 'computed' and row['target'] == rows[oid]['target']
                 if accepted_ids != CORE:
@@ -160,6 +198,7 @@ if __name__ == '__main__':
     scope.add_argument('--accepted-ids', nargs='+')
     scope.add_argument('--omit-id', nargs='+', help='Explicit inventory IDs excluded for missing coverage')
     parser.add_argument('--report', type=Path, required=True)
+    parser.add_argument('--registry-extension', action='store_true', help='Check baseline centers inside an expanded publication')
     args = parser.parse_args()
     if args.omit_id:
         inventory_ids = {row['id'] for row in json.loads(args.inventory.read_bytes())['bodies']}
@@ -167,6 +206,6 @@ if __name__ == '__main__':
         accepted = inventory_ids - set(args.omit_id)
     else:
         accepted = CORE if args.core_only else set(args.accepted_ids)
-    result = verify(args.base, args.inventory, accepted)
+    result = verify(args.base, args.inventory, accepted, registry_extension=args.registry_extension)
     args.report.write_text(json.dumps(result, ensure_ascii=False, indent=2) + '\n')
     print(f"Verified {result['published']} bodies, {len(result['epochs'])} dates, report {args.report}")

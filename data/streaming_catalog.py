@@ -5,6 +5,7 @@ Atomic full publication; this is not a concurrent live incremental writer.
 """
 from contextlib import closing
 import hashlib
+from itertools import zip_longest
 import json
 import math
 from pathlib import Path
@@ -21,6 +22,24 @@ from data.streaming_binary import write_representations
 
 
 BUILDER_VERSION = 'streaming/1'
+SEARCH_FIELDS = ('name', 'latin', 'description', 'facts', 'mythology', 'history')
+
+
+def _search_blob(payload):
+    obj = json.loads(payload)
+    return '\n'.join(str(obj.get(field) or '') for field in SEARCH_FIELDS).lower()
+
+
+def _same_sector_rows(db, sid, expected):
+    previous = db.execute('''SELECT id,payload,kind,scale,root_id,search_blob
+        FROM previous.objects WHERE sector_id=? ORDER BY id''', (sid,))
+    for incoming, stored in zip_longest(expected, previous):
+        if incoming is None or stored is None:
+            return False
+        oid, payload, _, _, scale, kind, root = incoming
+        if stored[:5] != (oid, payload, kind, scale, root) or stored[5] != _search_blob(payload):
+            return False
+    return True
 
 
 def iter_catalog(source):
@@ -151,16 +170,16 @@ def build_streaming_index(path, source, *, cell_size_ly=32.0, max_objects=4096,
                 nonlocal reused_sectors
                 if previous_path is not None:
                     old = db.execute('SELECT revision FROM previous.sectors WHERE id=?',(sid,)).fetchone()
-                    if old and old[0] == sector_digest.hexdigest():
+                    if (old and old[0] == sector_digest.hexdigest()
+                            and _same_sector_rows(db, sid, db.execute(query, (sid,)))):
                         db.execute('''INSERT INTO objects SELECT p.id,p.sector_id,p.root_id,p.payload,
                             i.ordinal,p.kind,p.scale,p.search_blob FROM previous.objects p
                             JOIN input i ON i.id=p.id WHERE p.sector_id=?''',(sid,))
                         reused_sectors += 1
                         return
                 for oid,payload,ordinal,parent,scale,kind,root in db.execute(query,(sid,)):
-                    obj = json.loads(payload)
-                    search = '\n'.join(str(obj.get(f) or '') for f in ('name','latin','description','facts','mythology','history')).lower()
-                    db.execute('INSERT INTO objects VALUES (?,?,?,?,?,?,?,?)',(oid,sid,root,payload,ordinal,kind,scale,search))
+                    db.execute('INSERT INTO objects VALUES (?,?,?,?,?,?,?,?)',
+                               (oid,sid,root,payload,ordinal,kind,scale,_search_blob(payload)))
 
             def partition(sid,scale,frame,lower,side,depth):
                 n,systems = db.execute('SELECT sum(n),count(*) FROM families WHERE sid=?',(sid,)).fetchone()

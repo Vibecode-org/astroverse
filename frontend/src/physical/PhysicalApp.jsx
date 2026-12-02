@@ -6,98 +6,10 @@ import PhysicalScene from './PhysicalScene.jsx';
 import { useVerifiedFrame } from './useVerifiedFrame.js';
 import { mergePhysicalSearch } from './catalogIdentity.js';
 import { SectorStore } from '../data/sectorStore.js';
+import { isRealRegistry, registryPage, registryRows, REGISTRY_PAGE_SIZE, RegistryRevisionChanged, useResidentRegistry } from './registry.js';
 
-const REGISTRY_PAGE_SIZE = 128;
-const SOLAR_REGISTRY_LIMIT = REGISTRY_PAGE_SIZE * 4;
-const NO_BODY_MODELS = new Map();
-
-const numericSeries = (data, min, max) => Array.isArray(data) && data.length >= min
-  && data.length <= max && data.every(Number.isFinite);
-
-function validRingModel(model) {
-  const {rings, shape, orientation} = model;
-  if (rings == null) return true;
-  if (model.id !== 'saturn' || model.target !== 699 || !shape || orientation?.frame !== 'IAU_SATURN'
-      || typeof rings.source_id !== 'string' || !Array.isArray(rings.bands) || rings.bands.length !== 3)
-    return false;
-  let edge = Math.max(...shape.axes_km);
-  for (const [index, band] of rings.bands.entries()) {
-    if (band?.id !== ['c', 'b', 'a'][index] || !Number.isFinite(band.inner_radius_km)
-        || !Number.isFinite(band.outer_radius_km) || band.inner_radius_km < edge
-        || band.outer_radius_km <= band.inner_radius_km
-        || (band.id === 'a' && band.inner_radius_km === edge)) return false;
-    edge = band.outer_radius_km;
-  }
-  return true;
-}
-
-function validVisualModel(model) {
-  const {shape, size, orientation, surface} = model;
-  return (!shape || numericSeries(shape.axes_km, 3, 3) && shape.axes_km.every(axis => axis > 0))
-    && (!size || Number.isFinite(size.mean_radius_km) && size.mean_radius_km > 0)
-    && (!orientation || orientation.kind === 'iau_pck'
-      && ['pole_ra_deg','pole_dec_deg','prime_meridian_deg'].every(key => numericSeries(orientation[key], 1, 3))
-      && Array.isArray(orientation.phase_angles_deg) && orientation.phase_angles_deg.length <= 128
-      && orientation.phase_angles_deg.every(series => numericSeries(series, 1, 3))
-      && ['phase_ra_deg','phase_dec_deg','phase_meridian_deg']
-        .every(key => numericSeries(orientation[key], 0, orientation.phase_angles_deg.length)))
-    && (!surface || /^[0-9a-f]{64}$/.test(surface.sha256)
-      && surface.url === `/planet-textures/${surface.sha256}/${model.id}.jpg`)
-    && validRingModel(model);
-}
-
-async function loadBodyModels(signal, revision, bodies) {
-  const response = await fetch('/api/visuals/v1/solar-system', {signal});
-  if (!response.ok) throw new Error(`Модели поверхности: HTTP ${response.status}`);
-  const data = await response.json();
-  if (data.version !== 'visuals/1' || data.registry_revision !== revision
-      || !Array.isArray(data.objects) || data.objects.length !== bodies.length
-      || !Array.isArray(data.sources) || data.sources.length > 128)
-    throw new Error('Модели поверхности не соответствуют реестру положений');
-  const records = new Map(data.objects.map(row => [row.id, row]));
-  const sources = new Map(data.sources.map(source => [source.id, source]));
-  if (records.size !== bodies.length || bodies.some(body => records.get(body.id)?.target !== body.target)
-      || !data.objects.every(model => validVisualModel(model) && (!model.rings || sources.has(model.rings.source_id))))
-    throw new Error('Идентификаторы моделей поверхности не соответствуют реестру положений');
-  return {revision, records, sources};
-}
-
-async function registryPage(params, signal) {
-  const response = await fetch(`/api/sources/v1/objects?${params}`, {signal});
-  if (!response.ok) throw new Error(`Реестр: HTTP ${response.status}`);
-  const page = await response.json();
-  if (page.version !== 'sources/1' || !Array.isArray(page.objects) || page.objects.length > REGISTRY_PAGE_SIZE)
-    throw new Error('Некорректный реестр');
-  return page;
-}
-
-async function loadRegistry(signal, expectedRevision) {
-  const params = new URLSearchParams({limit:String(REGISTRY_PAGE_SIZE)});
-  if (expectedRevision) params.set('revision', expectedRevision);
-  const registry = await registryPage(params, signal);
-  const {revision, total} = registry;
-  if (expectedRevision && revision !== expectedRevision) throw new Error('Ревизия реестра изменилась');
-  if (registry.profile !== 'solar-verified' || registry.next_offset == null) return registry;
-  if (total > SOLAR_REGISTRY_LIMIT) throw new Error('Превышен лимит солнечного реестра');
-  const objects = [...registry.objects];
-  const models = new Map((registry.models || []).map(model => [model.id, model]));
-  if (!revision || !Number.isSafeInteger(total)) throw new Error('Некорректные метаданные реестра');
-  params.set('revision', revision);
-  for (let offset = registry.next_offset; offset != null;) {
-    if (offset !== objects.length || offset <= 0 || offset >= total)
-      throw new Error('Некорректная страница реестра');
-    params.set('offset', String(offset));
-    const page = await registryPage(params, signal);
-    if (page.revision !== revision || page.total !== total || !page.objects.length)
-      throw new Error('Некорректная страница реестра');
-    objects.push(...page.objects);
-    for (const model of page.models || []) models.set(model.id, model);
-    offset = page.next_offset;
-  }
-  if (objects.length !== total || new Set(objects.map(row => row.id)).size !== total)
-    throw new Error('Некорректный состав реестра');
-  return {...registry, objects, models:[...models.values()], next_offset:null};
-}
+const EMPTY_ROWS = [];
+const FIRST_PAGE = [0];
 
 export default function PhysicalApp() {
   const [presentedFrame,setPresentedFrame]=useState(null);
@@ -106,22 +18,24 @@ export default function PhysicalApp() {
   const [timeGeneration, setTimeGeneration] = useState(0);
   const time = useTimeEngine({ nowMode });
   const [query, setQuery] = useState('');
-  const [bodies, setBodies] = useState([]);
-  const [registryRevision, setRegistryRevision] = useState(null);
-  const [models, setModels] = useState([]);
-  const [supportedTotal, setSupportedTotal] = useState(0);
-  const [searchBodies, setSearchBodies] = useState([]);
-  const [searchModels, setSearchModels] = useState([]);
-  const verifiedIds = useMemo(() => new Set(bodies.map(row => row.id)), [bodies]);
-  const sceneBodies = useMemo(() => [...bodies, ...searchBodies.filter(row => !verifiedIds.has(row.id))],
-    [bodies, searchBodies, verifiedIds]);
-  const supported = row => verifiedIds.has(row.id) || (row.verifiedRegistry && row.registryRevision === registryRevision);
+  const [page, setPage] = useState(null);
+  const [pages, setPages] = useState(FIRST_PAGE);
+  const [searchPages, setSearchPages] = useState(FIRST_PAGE);
+  const offset = pages.at(-1), searchOffset = searchPages.at(-1);
+  const [search, setSearch] = useState(null);
   const [registryError, setRegistryError] = useState(null);
-  const [visuals, setVisuals] = useState(null);
-  const [visualsError, setVisualsError] = useState(null);
-  const [rows, setRows] = useState([]);
   const [searchError, setSearchError] = useState(null);
-  const [selected, setSelected] = useState(null);
+  const [selection, setSelected] = useState(null);
+  const conflictRevision = useRef(null);
+  const [refreshSequence, setRefreshSequence] = useState(0);
+  const onRegistryConflict = useCallback(revision => {
+    if (conflictRevision.current === revision) return;
+    conflictRevision.current = revision;
+    setPages(FIRST_PAGE);
+    setSearchPages(FIRST_PAGE);
+    setRefreshSequence(value => value + 1);
+    setTimeGeneration(value => value + 1);
+  }, []);
   const [card, setCard] = useState(null);
   const [cardError, setCardError] = useState(null);
   const [centerId, setCenterId] = useState('earth');
@@ -137,53 +51,92 @@ export default function PhysicalApp() {
   const store = useRef(null);
   if (!store.current) store.current = new SectorStore();
   const [neighborhood, setNeighborhood] = useState(null);
-  const solarOverview = profile === 'solar-verified' && verifiedIds.has('sun');
+  const solarOverview = isRealRegistry(profile);
   const anchor = overview && solarOverview ? 'sun' : centerId;
-  const { frame, error } = useVerifiedFrame(time.simDate, neighborhood, anchor, {continuous:!time.isPaused, generation:timeGeneration, profile, presentedFrame});
-  const displayFrame = profile === 'solar-verified'
+  const { frame, error } = useVerifiedFrame(time.simDate, neighborhood, anchor, {continuous:!time.isPaused,
+    generation:timeGeneration, profile, presentedFrame, narrowOverview:overview && solarOverview});
+  const displayFrame = solarOverview
     ? (frame === presentedFrame ? presentedFrame : null)
     : (frame?.objects?.length > 4096 ? presentedFrame : frame);
-  const lastRegistryRevision = useRef(null);
-  if (frame?.registry_revision) lastRegistryRevision.current = frame.registry_revision;
-  const positionRegistryRevision = lastRegistryRevision.current;
-  const activeVisuals = visuals && visuals.revision === positionRegistryRevision ? visuals : null;
-  const bodyModels = profile === 'solar-verified' ? activeVisuals?.records ?? NO_BODY_MODELS : null;
+  const [lastRegistryRevision, setLastRegistryRevision] = useState(null);
+  const positionRegistryRevision = frame?.registry_revision ?? lastRegistryRevision;
+  useEffect(() => {
+    if (frame?.registry_revision) setLastRegistryRevision(frame.registry_revision);
+  }, [frame?.registry_revision]);
+  const registryRevision = page?.revision;
+  const bodies = page?.rows ?? EMPTY_ROWS;
+  const matchingSearch = search?.q === query.trim() && search.offset === searchOffset
+    && search.revision === registryRevision ? search : null;
+  const searchBodies = matchingSearch?.verified ?? EMPTY_ROWS;
+  const known = useMemo(() => new Map([...bodies, ...searchBodies].map(row => [row.id,row])), [bodies, searchBodies]);
+  const selectedId = selection?.id;
+  const residentIds = useMemo(() => {
+    if (!solarOverview || frame?.synthetic === true) return EMPTY_ROWS;
+    const ids = [anchor, ...Object.keys(frame?.skyPositionsKm ?? frame?.sky_positions_km ?? {})];
+    if (frame?.sunPositionKm || frame?.sun_position_km) ids.push('sun');
+    for (const row of frame?.objects ?? []) ids.push(row.id);
+    return ids;
+  }, [anchor, frame, solarOverview]);
+  const selectedHint = selectedId && (known.get(selectedId) ?? selection);
+  const selectedRegistryId = selectedHint?.verifiedRegistry ? selectedId : null;
+  const metadataIds = useMemo(() => selectedRegistryId ? [...residentIds, selectedRegistryId] : residentIds,
+    [residentIds, selectedRegistryId]);
+  const { state:resident, error:visualsError } = useResidentRegistry(
+    solarOverview ? positionRegistryRevision ?? registryRevision : null, metadataIds, selectedRegistryId, onRegistryConflict);
+  const currentRevision = (solarOverview ? positionRegistryRevision : null) ?? registryRevision;
+  const sceneBodies = useMemo(() => {
+    const records = new Map([...known].filter(([,row]) => row.registryRevision === currentRevision));
+    for (const [id,row] of resident.rows) records.set(id,row);
+    return [...records.values()];
+  }, [known, resident.rows, currentRevision]);
+  const selected = selectedId && (resident.rows.get(selectedId) ?? known.get(selectedId) ?? selection);
+  const supported = row => row?.verifiedRegistry && row.registryRevision === currentRevision && row.model_id !== null;
+  const bodyModels = solarOverview ? resident.visuals : null;
+  const selectedModel = resident.models.get(selected?.model_id)
+    ?? matchingSearch?.models.find(model => model.id === selected?.model_id)
+    ?? page?.models.find(model => model.id === selected?.model_id);
+  const cardId = selected?.card_id ?? (selected && !selected.verifiedRegistry ? selected.id : null);
   const onSceneError = useCallback((message, phase = 'frame') => {
     if (phase === 'initialization') setInitializationError(message);
     else if (phase === 'stellar') setStellarError(message);
     else setSceneError(message);
   }, []);
   const setManualDate = useCallback(value => { setTimeGeneration(v=>v+1); setNowMode(false); time.setSimDate(value); }, [time.setSimDate]);
+  const setSimulationRate = value => {
+    setTimeGeneration(v=>v+1);
+    setNowMode(false);
+    time.setTimeMultiplier(value);
+  };
   const onNow = () => {
     setTimeGeneration(v=>v+1); setNowMode(true); time.setTimeMultiplier(1); time.setIsPaused(false); time.setSimDate(new Date());
   };
 
   useEffect(() => {
-    if (positionRegistryRevision && positionRegistryRevision === registryRevision) return undefined;
+    const expected = positionRegistryRevision === conflictRevision.current ? null : positionRegistryRevision;
+    const currentOffset = page && expected && page.revision !== expected ? 0 : offset;
+    if (page && page.refreshSequence === refreshSequence && page.offset === currentOffset
+        && (!expected || page.revision === expected)) return undefined;
     const controller = new AbortController();
-    let cancelled = false;
-    loadRegistry(controller.signal, positionRegistryRevision)
+    const params = new URLSearchParams({limit:String(REGISTRY_PAGE_SIZE)});
+    const pin = expected ?? (currentOffset > 0 ? page?.revision : null);
+    if (pin) params.set('revision', pin);
+    if (currentOffset > 0) params.set('offset', String(currentOffset));
+    registryPage(params, controller.signal)
       .then(data => {
-        if (cancelled) return;
+        if (controller.signal.aborted) return;
         setProfile(data.profile || null);
-        if(data.profile === 'synthetic-s100k') {setCenterId('synthetic-origin');setOverview(true);}
-        setRegistryRevision(data.revision);
-        setBodies(data.objects.map(row=>({...row, verifiedRegistry:true, registryRevision:data.revision})));
-        setModels(data.models || []); setSupportedTotal(data.total ?? data.objects.length);
-        setRegistryError(null); setSearchBodies([]); setSearchModels([]);
-      }).catch(error => { if (!cancelled && error.name !== 'AbortError') setRegistryError(error.message); });
-    return () => { cancelled = true; controller.abort(); };
-  }, [positionRegistryRevision]);
-
-  useEffect(() => {
-    if (profile !== 'solar-verified' || !registryRevision || registryRevision !== positionRegistryRevision) return;
-    const controller = new AbortController();
-    setVisualsError(null);
-    loadBodyModels(controller.signal, registryRevision, bodies)
-      .then(data => { if (!controller.signal.aborted) setVisuals(data); })
-      .catch(err => { if (!controller.signal.aborted) setVisualsError(err.message); });
+        if (data.profile === 'synthetic-s100k' && !page) { setCenterId('synthetic-origin'); setOverview(true); }
+        if (currentOffset !== offset) setPages(FIRST_PAGE);
+        setPage({...data, offset:currentOffset, refreshSequence, rows:registryRows(data), models:data.models ?? []});
+        setRegistryError(null);
+      })
+      .catch(error => {
+        if (controller.signal.aborted || error.name === 'AbortError') return;
+        if (error instanceof RegistryRevisionChanged) onRegistryConflict(error.revision);
+        else setRegistryError(error.message);
+      });
     return () => controller.abort();
-  }, [profile, registryRevision, positionRegistryRevision, bodies]);
+  }, [positionRegistryRevision, offset, refreshSequence, onRegistryConflict]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -193,88 +146,119 @@ export default function PhysicalApp() {
 
   useEffect(() => {
     const q = query.trim();
-    if (!q) { setRows(bodies); setSearchError(null); return undefined; }
+    if (!q) { setSearch(null); setSearchError(null); return undefined; }
     const controller = new AbortController();
-    let cancelled = false;
+    setSearchError(null);
     const timer = setTimeout(() => {
       const params = new URLSearchParams({limit:String(REGISTRY_PAGE_SIZE), q});
       if (registryRevision) params.set('revision', registryRevision);
-      Promise.allSettled([fetch(`/api/search?q=${encodeURIComponent(q)}`, { signal: controller.signal })
-        .then(async r => { if (!r.ok) throw new Error(`Поиск: HTTP ${r.status}`); return r.json(); }),
-        registryPage(params, controller.signal)])
+      if (searchOffset > 0) params.set('offset', String(searchOffset));
+      const catalog = searchOffset === 0 ? fetch(`/api/search?q=${encodeURIComponent(q)}`, {signal:controller.signal})
+        .then(async response => {
+          if (!response.ok) throw new Error(`Поиск: HTTP ${response.status}`);
+          return response.json();
+        }) : Promise.resolve([]);
+      Promise.allSettled([catalog, registryPage(params, controller.signal)])
         .then(([catalogResult, registryResult]) => {
-          if (catalogResult.status === 'rejected' && registryResult.status === 'rejected') throw catalogResult.reason;
-          const catalog = catalogResult.value || [];
+          if (controller.signal.aborted) return;
+          if (registryResult.reason instanceof RegistryRevisionChanged) throw registryResult.reason;
+          if (registryResult.status === 'rejected' && (catalogResult.status === 'rejected' || searchOffset > 0))
+            throw catalogResult.reason ?? registryResult.reason;
           const result = registryResult.value;
-          const registry = result && (!registryRevision || result.revision === registryRevision) ? result : {objects:[]};
-          const verified = registry.objects.map(row=>({...row, verifiedRegistry:true, registryRevision:registry.revision}));
-          return {rows:mergePhysicalSearch(q, bodies, verified, catalog), verified, models:registry.models || []};
+          const verified = result ? registryRows(result) : [];
+          setSearch({q, offset:searchOffset, revision:registryRevision, nextOffset:result?.next_offset,
+            rows:mergePhysicalSearch(q, searchOffset === 0 ? bodies : [], verified, catalogResult.value ?? []),
+            verified, models:result?.models ?? []});
         })
-        .then(data => { if (!cancelled) { setRows(data.rows); setSearchBodies(data.verified); setSearchModels(data.models); setSearchError(null); } })
-        .catch(err => { if (!cancelled && err.name !== 'AbortError') { setRows([]); setSearchError(err.message); } });
+        .catch(err => {
+          if (controller.signal.aborted || err.name === 'AbortError') return;
+          if (err instanceof RegistryRevisionChanged) onRegistryConflict(err.revision);
+          else setSearchError(err.message);
+        });
     }, 300);
-    return () => { cancelled = true; clearTimeout(timer); controller.abort(); };
-  }, [query, bodies, registryRevision]);
+    return () => { clearTimeout(timer); controller.abort(); };
+  }, [query, bodies, registryRevision, searchOffset, onRegistryConflict]);
 
   useEffect(() => {
-    if (!selected || supported(selected)) { setCard(null); setCardError(null); return undefined; }
-    const controller = new AbortController();
-    let cancelled = false;
     setCard(null); setCardError(null);
-    store.current.object(selected.card_id ?? selected.id, controller.signal)
-      .then(result => { if (!cancelled) setCard(result); })
-      .catch(err => { if (!cancelled && err.name !== 'AbortError') setCardError(err.message); });
-    return () => { cancelled = true; controller.abort(); };
-  }, [selected, registryRevision]);
+    if (!cardId) return undefined;
+    const controller = new AbortController();
+    store.current.object(cardId, controller.signal)
+      .then(result => { if (!controller.signal.aborted) setCard(result); })
+      .catch(err => { if (!controller.signal.aborted && err.name !== 'AbortError') setCardError(err.message); });
+    return () => controller.abort();
+  }, [cardId, selectedId]);
 
+  const focus = id => {
+    setNeighborhood(null);
+    setCenterId(id);
+    setOverview(false);
+    setFocusVersion(value => value + 1);
+  };
   const select = row => {
     setSelected(row);
-    if (!flying && supported(row)) { setCenterId(row.id); setOverview(false); setFocusVersion(value => value + 1); }
+    if (!flying && supported(row)) focus(row.id);
   };
-  const refocus=()=>{
-    setFlying(false);setCenterId(selected && supported(selected)?selected.id:centerId);
-    setOverview(false);setFocusVersion(value=>value+1);
+  const refocus = () => {
+    setFlying(false);
+    focus(supported(selected) ? selected.id : centerId);
   };
   const changeFlightSpeed=factor=>{
     sceneRef.current?.flight.changeSpeed(factor);
     if(sceneRef.current)setFlightStatus(sceneRef.current.flight.inspect());
   };
   const pick = id => {
-    const known = sceneBodies.find(body => body.id === id);
-    const located = frame?.objects.find(body => body.id === id && body.position);
-    if (known) select(known);
-    else if (located) select({ ...located, name: id, verifiedRegistry: true, registryRevision });
+    const knownRow = resident.rows.get(id) ?? known.get(id);
+    const located = displayFrame?.objects.find(body => body.id === id && body.position);
+    const onSky = id === 'sun'
+      ? displayFrame?.sunPositionKm ?? displayFrame?.sun_position_km
+      : (displayFrame?.skyPositionsKm ?? displayFrame?.sky_positions_km)?.[id];
+    if (knownRow) select(knownRow);
+    else if (located || onSky) select({...located, id, name:id, verifiedRegistry:true, registryRevision:currentRevision});
   };
-  const matchingSky = profile === 'solar-verified' && displayFrame?.registry_revision === registryRevision;
-  const skyPosition = !matchingSky ? null : selected?.id === 'sun'
+  const skyPosition = !solarOverview ? null : selected?.id === 'sun'
     ? displayFrame?.sunPositionKm ?? displayFrame?.sun_position_km
     : (displayFrame?.skyPositionsKm ?? displayFrame?.sky_positions_km)?.[selected?.id];
-  const position = displayFrame?.objects.find(row => row.id === selected?.id && row.position)?.position
-    ?? skyPosition;
-  const selectedParent = selected?.parent_id && sceneBodies.find(row => row.id === selected.parent_id);
-  const visual = bodyModels?.get(selected?.id);
-  const surfaceSource = visual?.surface && activeVisuals.sources.get(visual.surface.source_id);
-  const ringSource = visual?.rings && activeVisuals.sources.get(visual.rings.source_id);
-  const sourcesLabel = profile === 'solar-verified' ? 'NASA/JPL' : models.map(model => model.source).join(' · ');
-  const activeBody = sceneBodies.find(row=>row.id===anchor);
-  const utcInterval = [...models,...searchModels].find(model=>model.id===activeBody?.model_id)?.utc_interval;
+  const position = displayFrame?.objects.find(row => row.id === selected?.id && row.position)?.position ?? skyPosition;
+  const selectedParent = selected?.parent_id && (resident.rows.get(selected.parent_id) ?? known.get(selected.parent_id));
+  const visual = bodyModels?.get(selectedId);
+  const surfaceSource = visual?.surface && resident.sources.get(visual.surface.source_id);
+  const ringSource = visual?.rings && resident.sources.get(visual.rings.source_id);
+  const sourcesLabel = solarOverview ? 'NASA/JPL' : page?.models.map(model => model.source).join(' · ');
+  const activeBody = resident.rows.get(anchor) ?? known.get(anchor);
+  const utcInterval = (resident.models.get(activeBody?.model_id)
+    ?? page?.models.find(model=>model.id===activeBody?.model_id)
+    ?? matchingSearch?.models.find(model=>model.id===activeBody?.model_id))?.utc_interval
+    ?? displayFrame?.coordinates?.utc_interval;
+  const searchActive = Boolean(query.trim());
+  const currentOffset = searchActive ? searchOffset : page?.offset ?? 0;
+  const nextOffset = searchActive ? matchingSearch?.nextOffset : page?.next_offset;
+  const setListPages = searchActive ? setSearchPages : setPages;
+  const rows = searchActive ? matchingSearch?.rows ?? EMPTY_ROWS : bodies;
+  const gaps = Array.isArray(selected?.gaps) ? selected.gaps : EMPTY_ROWS;
   return <div className="app physicalApp">
     <header className="topbar">
       <div className="brand"><div className="logo">✦</div><div><b>ASTROVERSE</b><small>{profile === 'synthetic-s100k' ? 'SYNTHETIC S-100k · НЕ НАБЛЮДЕНИЯ' : 'ПРОВЕРЕННЫЕ ПОЛОЖЕНИЯ'}</small></div></div>
-      <TimeControls {...time} setSimDate={setManualDate} setTimeMultiplier={value=>{setTimeGeneration(v=>v+1);time.setTimeMultiplier(value);}} onNow={onNow} />
+      <TimeControls {...time} setSimDate={setManualDate} setTimeMultiplier={setSimulationRate} onNow={onNow} />
       <a href="?scene=legacy" className="legacyLink">Иллюстративный вид</a>
     </header>
     <aside className="sidebar glass">
       <div className="controlBlock"><b>{bodies.slice(0,5).map(body => body.name).join(' · ')}{bodies.length > 5 && ` · ещё ${bodies.length-5}`}</b><p>{sourcesLabel} · геометрические центры</p>
-        <p>В каталоге: {total ?? '…'}. В реестре положений: {supportedTotal} тел.</p>
-        <button className="viewBtn" onClick={() => {setFlying(false);if(profile==='synthetic-s100k')setCenterId('synthetic-origin');setOverview(value => !value);}}>{overview ? 'Окрестность тела' : 'Обзор системы'}</button>
+        <p>В каталоге: {total ?? '…'}. В реестре положений: {page?.position_total ?? page?.total ?? bodies.length} тел.</p>
+        <button className="viewBtn" onClick={() => {setFlying(false);setNeighborhood(null);if(profile==='synthetic-s100k')setCenterId('synthetic-origin');setOverview(value => !value);}}>{overview ? 'Окрестность тела' : 'Обзор системы'}</button>
         {stellarError && solarOverview && <p role="status">{stellarError}</p>}
         {visualsError && <p role="alert">{visualsError}</p>}
       </div>
-      <input className="physicalSearch" aria-label="Поиск по всему каталогу" value={query} onChange={e => setQuery(e.target.value)} placeholder="Поиск по всему каталогу…" />
+      <input className="physicalSearch" aria-label="Поиск по всему каталогу" value={query} onChange={e => {setQuery(e.target.value);setSearchPages(FIRST_PAGE);}} placeholder="Поиск по всему каталогу…" />
       {registryError && <p role="alert">{registryError}</p>}
       {searchError && <p role="alert">{searchError}</p>}
-      <ObjectList displayObjects={rows} selected={selected} setSelected={select} loading={false} />
+      <ObjectList key={`${searchActive}:${currentOffset}`} displayObjects={rows} selected={selected} setSelected={select} loading={false} />
+      {(currentOffset > 0 || nextOffset != null) && <div className="controlBlock">
+        <button className="viewBtn" disabled={currentOffset === 0}
+          onClick={() => setListPages(current => current.at(-1) === currentOffset ? current.slice(0, -1) : current)}>Предыдущая страница</button>
+        <button className="viewBtn" disabled={!Number.isSafeInteger(nextOffset) || nextOffset <= currentOffset}
+          onClick={() => setListPages(current => current.at(-1) === currentOffset ? [...current,nextOffset] : current)}>Следующая страница</button>
+      </div>}
       {query.trim() && <small>До 500 совпадений. Неподтверждённые тела доступны в карточках.</small>}
       <div className="controlBlock"><label>Дата UTC
         <input type="datetime-local" aria-label="Дата UTC" step="1" value={time.simDate.toISOString().slice(0,19)}
@@ -300,6 +284,7 @@ export default function PhysicalApp() {
       <div>{time.simDate.toISOString()} · {!time.isPaused && nowMode && time.timeMultiplier === 1 ? 'Сейчас' : 'Симуляция'}</div>
       {initializationError || sceneError || error ? <div role="alert">{initializationError || sceneError || error}</div>
         : <div>{displayFrame ? (time.isPaused ? 'Положения вычислены на этот момент' : 'Положения вычислены на момент кадра') : 'Вычисление положений…'}</div>}
+      {displayFrame?.localOverview && <div>Показаны опоры планет и ближайшие к Солнцу секторы.</div>}
       {displayFrame && !time.isPaused && <div>Кадр UTC: {displayFrame.evaluated_at} · отставание от часов симуляции: {((time.simDate.getTime()-Date.parse(displayFrame.evaluated_at))/1000).toFixed(3)} с</div>}
       <small>ICRF · барицентр Солнечной системы · км · TDB. Неподтверждённые положения не показаны.</small>
     </div>
@@ -313,13 +298,15 @@ export default function PhysicalApp() {
         {position && !time.isPaused && <p>Момент положения UTC: {displayFrame.evaluated_at}</p>}
         {position && <p>ICRF XYZ, км: {position.map(v => v.toFixed(3)).join(', ')}</p>}
         {visual?.size && <p>Средний радиус: {visual.size.mean_radius_km.toLocaleString('ru-RU')} км.</p>}
+        {gaps.filter(gap => gap?.tdb_jd?.length === 2 && gap.tdb_jd.every(Number.isFinite) && typeof gap.reason === 'string')
+          .map((gap, index) => <p key={index}>Пробел покрытия JD TDB [{gap.tdb_jd.join(', ')}). {gap.reason}</p>)}
         {surfaceSource && <p>Карта: <a href={surfaceSource.url} target="_blank" rel="noreferrer">{surfaceSource.title}</a></p>}
         {ringSource && <p>Размеры колец: <a href={ringSource.url} target="_blank" rel="noreferrer">{ringSource.title}</a></p>}
         {card && <><p>{card.object.description}</p><p>Координаты каталога: {card.coordinates.status}. Эпоха: {card.coordinates.source_epoch ?? 'неизвестна'}.</p></>}
         {cardError && <p role="alert">{cardError}</p>}
         <p>Абсолютная погрешность отдельного вектора не предоставлена. Метаданные модели и временные границы опубликованы в реестре.</p>
       </div>
-      <div className="source">Источник положения: {supported(selected) ? ([...models,...searchModels].find(model=>model.id===selected.model_id)?.source || 'Источник в реестре') : 'нет подтверждённой эфемериды'}</div>
+      <div className="source">Источник положения: {supported(selected) ? (selectedModel?.source || 'Источник в реестре') : 'нет подтверждённой эфемериды'}</div>
     </section>}
   </div>;
 }

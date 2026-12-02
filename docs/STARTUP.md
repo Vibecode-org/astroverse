@@ -31,6 +31,70 @@ make unit ARGS='run --rm unit python -m data.bootstrap_catalog prepare data/cata
 Тёплый startup выполняет один полный integrity/FK check; холодный также
 проверяет поставку и копию. Это O(N), без нормализации карточек.
 
+## Публикация физических моделей
+
+Штатный образ содержит проверенную поставку `data/physical`. При первом
+запуске backend устанавливает её в `/app/data/runtime/physical` в том же
+именованном томе. Перезапуск и новый образ сохраняют активную пользовательскую
+публикацию. `catalog.sqlite` и физический комплект обновляются независимо.
+`ASTROVERSE_PHYSICAL_PATH` задаёт путь к комплекту внутри контейнера.
+Закреплённый remote-режим и явно указанный старый временной индекс сохраняют
+свой путь поставки.
+
+Отдельная команда получает SPK по проверенной записи источника. Пример
+обновления актива Цереры с сохранением номера орбитального решения JPL:
+
+```bash
+python -m tests.prepare_horizons_spk --template data/ephemeris/pilot.json \
+  --body ceres --start 1999-01-01 --stop 2032-01-01 \
+  --output /tmp/ceres-candidate --expect-solution 'Horizons_SPK:JPL#48'
+```
+
+В шаблоне новой записи указываются подтверждённые NAIF/MPC, родитель, алиасы,
+цепочка SPK и интервалы покрытия. Установленный образ включает локальные
+кандидаты `pilot.json`, `pilot-add-hygiea.json` и `pilot-update-ceres.json`
+для воспроизведения без сети. Подготовка неизвестного значения сохраняет
+`null`. Отсутствующие записи не меняются. Убрать модель выбранного тела
+можно явной записью с `model: null`, `body.model_id: null`, пустым coverage
+и без `chain`. Карточка и подтверждённые идентификаторы сохраняются.
+
+```bash
+docker compose run --rm --no-deps -w /app backend \
+  python -m data.physical_publication verify
+docker compose run --rm --no-deps -w /app \
+  -v /tmp/ceres-candidate:/candidate:ro backend \
+  python -m data.physical_publication publish --import /candidate/manifest.json \
+  --expect-revision "$previous_revision"
+docker compose restart backend
+docker compose run --rm --no-deps -w /app backend \
+  python -m data.physical_publication verify
+```
+
+`previous_revision` берётся из поля `registry_revision` первого `verify`.
+В изолированном окружении с backend-зависимостями и закреплёнными ресурсами
+воспроизведите первую публикацию, добавление Гигеи и обновление Цереры:
+
+```bash
+python -m data.real_temporal build /tmp/solar-baseline.sqlite
+python -m data.physical_publication --root /tmp/physical-replay publish \
+  --baseline /tmp/solar-baseline.sqlite --import data/ephemeris/pilot.json
+python -m data.physical_publication --root /tmp/physical-replay publish \
+  --import data/ephemeris/pilot-add-hygiea.json
+python -m data.physical_publication --root /tmp/physical-replay publish \
+  --import data/ephemeris/pilot-update-ceres.json
+```
+
+Повтор последнего вызова сообщает `changed: false`. Для нового тела
+передайте его подготовленный манифест в `publish --import`.
+`install --bootstrap /path` устанавливает сразу готовый комплект.
+Сборка production-образа проверяет этот комплект и включает его в поставку CI.
+
+Writer под блокировкой проверяет БД и SPK, выполняет fsync и атомарно заменяет
+`CURRENT`. Сбой до замены сохраняет активную ревизию. Успешное завершение
+после замены требует fsync каталога. Старые файлы и ресурсы остаются на диске
+для текущих читателей. Для резервного копирования сохраняйте каталог
+`physical`, базовые BSP образа и версию приложения. [Комплект ревизии](PHYSICAL_STREAMING.md)
+
 ## Backup и restore рабочей публикации
 
 Весь bundle хранить вне рабочего volume; backups доступен container uid10001.
@@ -49,14 +113,11 @@ Bundle: побайтная SQLite и `manifest.json` (`astroverse-backup/1`, ≤
 и v1/v2 сохраняются.
 Внешние BSP/модели/конфиги и версию приложения сохранять отдельно.
 
-Общий постоянный writer lock фиксирует снимок одной ревизии. Backup
-публикует каталог atomic rename; restore проверяет checksum/schema/capabilities,
-metadata и integrity/FK в staging, затем fsync и atomic rename target.
-До rename ошибка сохраняет прежнюю БД; после него ошибка fsync commit не отменяет. Старые
-readers дочитывают прежний inode. Живые WAL/journal и in-place
-SQL writers не поддерживаются. Lock-файлы не удалять. Process-crash атомарность
-не доказывает power-loss durability. Copy/hash/integrity — O(N); нужно
-место под кандидата и старый inode, пока его держат readers.
+Backup фиксирует ревизию под общим writer lock. Restore проверяет хеш,
+совместимость, metadata и SQLite integrity/FK до fsync и атомарной замены.
+Проверки, копирование и хеширование — O(N). Требуется место для кандидата
+и прежней БД, пока открыты её readers. Учитывайте условия
+[публикации SQLite](SECTORS.md#подготовка-и-публикация).
 
 ## Переход прежней установки
 

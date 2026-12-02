@@ -7,11 +7,7 @@ atomic rename не меняет открытые ответы/BLOB.
 
 ## Координаты и разбиение
 
-`coordinates/1` — каталоговые снимки, не положения на выбранную дату.
-Frame/epoch/origin/accuracy не выводить из имени источника; неизвестное — null.
-Legacy v2 содержит render-координаты. Физическая сцена — `positions/1` пяти проверенных
-центров, без снимков.
-Контракты — [COORDINATES](COORDINATES.md), [HIERARCHY](HIERARCHY.md).
+Сектора используют каталожные снимки. [Контракт `coordinates/1`](COORDINATES.md)
 
 Семейство `parent` неделимо; сектор задан позицией корня. Циклы, сироты и
 cross-scale связи отклоняются. Solar — `solar:system`, неизвестная позиция —
@@ -51,8 +47,7 @@ LRU snapshot-ответов — 8 MiB (`ASTROVERSE_SECTOR_CACHE_BYTES`); filtere
 Filtered legacy ≤4096 объектов/8 MiB, иначе 413. Полные JSON/v1/v2 stream по 64 KiB
 без полного Python-каталога; трафик O(N), порядок и wire format сохранены. Поиск — SQL
 substring scan, до 500 результатов, не inverted index.
-Frontend snapshot-кэш карточек: 4 MiB/4096 декодированных карточек запроса. Physical
-admission/selection — [PHYSICAL_LOD](PHYSICAL_LOD.md).
+Frontend snapshot-кэш ограничен 4 MiB и 4096 декодированными карточками на запрос.
 
 ## Подготовка и публикация
 
@@ -61,10 +56,10 @@ admission/selection — [PHYSICAL_LOD](PHYSICAL_LOD.md).
 python -m backend.prepare_runtime SOURCE TARGET
 ```
 
-Streaming builder читает ijson по объекту; graph, сортировки и strings
-на диске, SQLite cache 8 MiB/`temp_store=FILE`. `data/sectors.py` — списочный builder для
-тестов/малых явных каталогов. JSON остаётся API/fixture/
-tooling-форматом; изменение JSON не сбрасывает рабочие patches при рестарте.
+Streaming builder читает JSON через ijson по объекту. Граф, сортировки и строки
+обрабатываются на диске, SQLite cache 8 MiB и `temp_store=FILE`.
+`data/sectors.py` собирает малые и тестовые каталоги из списка.
+Сектор из прежней публикации переиспользуется после сверки его строк с источником.
 
 Writers: постоянный `data.publication.publication_lock`, проверка expected
 revision, проверка/fsync кандидата, atomic rename.
@@ -112,10 +107,10 @@ Upsert астероидов по `pdes`; пропущенные записи с�
 legacy name-match допустим только однозначный. Overrides сохраняются;
 registry физических центров не расширяется.
 
-Metadata `catalog-import/1` хранит source/query/input SHA, версии и timestamps,
-semantic/parent revisions. В карточках — input hash/версии; получение не эпоха,
-неизвестные frame/epoch/accuracy — null. Без semantic change повтор не публикуется;
-timestamps не входят в revision. Pin входа —`--expected-sha256`.
+Metadata `catalog-import/1` хранит источник, запрос, SHA входа, версии, время
+импорта и semantic/parent revisions. Карточки сохраняют SHA и версию входа.
+Повтор публикуется при изменении данных. Время импорта исключено из ревизии.
+SHA входа фиксируется через `--expected-sha256`.
 
 Пределы: 2 млн строк, 1 GiB, пять полей, 4096 wire bytes/token, nesting 4, read ≤64 KiB.
 Defaults socket 30s/deadline 600s/retries 2 (допустимо 0…3); transport/429/5xx

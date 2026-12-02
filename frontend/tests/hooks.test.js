@@ -30,8 +30,10 @@ test('hybrid loader merges solar JSON with binary and lazily loads selected deta
   await waitFor(() => expect(result.current.loading).toBe(false));
   expect(result.current.objects.map(o => o.id)).toEqual(['sun', 'host', 'planet', 'hole']);
   expect(result.current.catalogInfo.source).toBe('binary-v2');
-  act(() => result.current.setSelected(result.current.objects[1]));
+  const row = result.current.objects[1];
+  act(() => result.current.setSelected(row));
   await waitFor(() => expect(result.current.selected.description).toBe('details'));
+  expect(result.current.sceneSelection).toBe(row);
   expect(result.current.selected._detailsLoaded).toBe(true);
   expect(fetch).toHaveBeenCalledTimes(3);
 });
@@ -70,10 +72,24 @@ test('late details for a previous selection cannot overwrite the current selecti
   await waitFor(() => expect(result.current.loading).toBe(false));
   act(() => result.current.setSelected(result.current.objects[0]));
   act(() => result.current.setSelected(result.current.objects[1]));
+  expect(fetch.mock.calls[2][1].signal.aborted).toBe(true);
   await waitFor(() => expect(result.current.selected.description).toBe('planet'));
   await act(async () => details.resolve(json({ id: 'host', description: 'stale' })));
   expect(result.current.selected.id).toBe('planet');
   unmount();
+});
+
+test('a cancelled legacy scene stops its download without starting the JSON fallback', async () => {
+  const body = deferred();
+  const fetch = vi.fn().mockResolvedValueOnce(json([]))
+    .mockResolvedValueOnce({ok:true,arrayBuffer:() => body.promise});
+  dataSetup(fetch);
+  const { unmount } = renderHook(useObjectData);
+  await waitFor(() => expect(fetch).toHaveBeenCalledTimes(2));
+  unmount();
+  expect(fetch.mock.calls[1][1].signal.aborted).toBe(true);
+  await act(async () => body.resolve(new ArrayBuffer(0)));
+  expect(fetch).toHaveBeenCalledTimes(2);
 });
 
 test.each(['http', 'network'])('detail %s failure leaves the compact selection usable', async failure => {
@@ -88,14 +104,14 @@ test.each(['http', 'network'])('detail %s failure leaves the compact selection u
   expect(result.current.selected._detailsLoaded).toBeUndefined();
 });
 
-function clockSetup() {
+function clockSetup(nowMode = false) {
   let now = 0, id = 0, hidden = false;
   const frames = new Map();
   vi.spyOn(performance, 'now').mockImplementation(() => now);
   vi.spyOn(document, 'hidden', 'get').mockImplementation(() => hidden);
   vi.stubGlobal('requestAnimationFrame', vi.fn(callback => { frames.set(++id, callback); return id; }));
   vi.stubGlobal('cancelAnimationFrame', vi.fn(key => frames.delete(key)));
-  const hook = renderHook(useTimeEngine);
+  const hook = renderHook(() => useTimeEngine({nowMode}));
   const initial = hook.result.current.simDate.getTime();
   const step = ms => act(() => {
     now += ms;
@@ -105,7 +121,8 @@ function clockSetup() {
   const visibility = value => act(() => {
     hidden = value; document.dispatchEvent(new Event('visibilitychange'));
   });
-  return { ...hook, initial, step, visibility, frames };
+  const elapse = ms => { now += ms; };
+  return { ...hook, initial, step, elapse, visibility, frames };
 }
 
 test('clock batches at 10Hz and uses seconds-per-second multipliers in both directions', () => {
@@ -127,6 +144,42 @@ test('pause flushes partial intervals, stops scheduling and resumes without a ti
   step(5000);
   act(() => result.current.setIsPaused(false));
   step(100); expect(result.current.simDate.getTime()).toBe(initial + 140);
+});
+
+test('pausing on an explicit date never adds elapsed time at the previous speed', () => {
+  const { result, step, elapse } = clockSetup();
+  const date = new Date('2024-04-08T00:00:00Z');
+  act(() => result.current.setTimeMultiplier(86400));
+  step(100);
+  act(() => {
+    result.current.setIsPaused(true);
+    result.current.setSimDate(date);
+    elapse(5);
+  });
+  expect(result.current.simDate).toEqual(date);
+  expect(result.current.isPaused).toBe(true);
+});
+
+test('relative date steps include elapsed time at the current speed', () => {
+  const { result, initial, step } = clockSetup();
+  act(() => result.current.setTimeMultiplier(60));
+  step(40);
+  act(() => result.current.setSimDate(previous => new Date(previous.getTime() + 86400000)));
+  expect(result.current.simDate.getTime()).toBe(initial + 86402400);
+});
+
+test('a relative step from Now survives a clock change in the same commit', () => {
+  const { result, step, elapse } = clockSetup(true);
+  step(40);
+  const day = 86400000;
+  const before = Date.now();
+  act(() => {
+    result.current.setSimDate(previous => new Date(previous.getTime() + day));
+    result.current.setTimeMultiplier(60);
+    elapse(5);
+  });
+  expect(result.current.simDate.getTime()).toBeGreaterThanOrEqual(before + day);
+  expect(result.current.simDate.getTime()).toBeLessThanOrEqual(Date.now() + day);
 });
 
 test('tab suspension, negative frame deltas and teardown cannot advance or leak the clock', () => {

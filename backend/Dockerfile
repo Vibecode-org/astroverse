@@ -26,13 +26,17 @@ USER astroverse
 
 FROM service AS runtime
 COPY data/ephemeris/*.bsp data/ephemeris/solar-registry.sqlite /app/data/ephemeris/
+COPY data/ephemeris/pilot*.json /app/data/ephemeris/
+COPY data/ephemeris/solar-card-identities.json /app/data/ephemeris/
 COPY data/bootstrap/catalog.sqlite data/bootstrap/catalog.sqlite.manifest.json data/bootstrap/catalog.sqlite.sha256 data/bootstrap/release.json /app/data/bootstrap/
+COPY data/physical /app/data/physical
 COPY data/visual/solar-visuals.sqlite /app/data/visual/
 COPY data/stellar/bright-stars.sqlite /app/data/stellar/
 # Verify the pinned local/offline delivery artifacts during the build.
 WORKDIR /app
 RUN python -m data.bootstrap_catalog verify /app/data/bootstrap/catalog.sqlite \
     && python -m data.solar_visuals verify \
-    && python -m data.stellar_catalog verify
+    && python -m data.stellar_catalog verify \
+    && python -m data.physical_publication --root /app/data/physical verify
 WORKDIR /app/backend
 USER astroverse

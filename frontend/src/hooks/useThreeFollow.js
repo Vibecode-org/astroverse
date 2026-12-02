@@ -5,8 +5,8 @@ import * as THREE from 'three';
 import { applyViewState } from '../scene/viewState.js';
 import { objectScale } from '../bodies/index.js';
 
-export function useThreeFollow({ selected, follow, setView, setFollow, appRef, objects }) {
-  // Select object -> focus camera on it, switch view if needed, enable follow
+export function useThreeFollow({ selected, follow, setView, appRef, objects, solarScale }) {
+  // Reattach the selected target when the scene composition is rebuilt.
   useEffect(() => {
     const state = appRef.current;
     if (!state.scene) return;
@@ -35,11 +35,7 @@ export function useThreeFollow({ selected, follow, setView, setFollow, appRef, o
     state.controls.target.copy(position);
     state.camera.position.copy(position).add(new THREE.Vector3(distance, distance * 0.4, distance * 1.15));
     state.controls.update();
-    state.followObject = selected;
-    state.followCamera = true;
-    state.lastFollowPos = position.clone();
-    setFollow(true);
-  }, [selected, objects, appRef, setView, setFollow]);
+  }, [selected, objects, solarScale, appRef, setView]);
 
   // Follow toggle -> update follow state without repositioning
   useEffect(() => {
@@ -47,5 +43,5 @@ export function useThreeFollow({ selected, follow, setView, setFollow, appRef, o
     state.followObject = selected;
     state.followCamera = follow && !!selected;
     state.lastFollowPos = null;
-  }, [follow, selected, objects, appRef]);
+  }, [follow, selected, objects, solarScale, appRef]);
 }

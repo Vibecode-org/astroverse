@@ -14,30 +14,33 @@ import tempfile
 import time
 from threading import Lock
 
-from data.ephemeris import contract, parse_utc
+from data.ephemeris import contract, parse_utc, selection_jd
 from data.source_registry import REGISTRY, MODEL
 from data.publication import publication_lock, fsync_directory
+from data.spatial_temporal import RTREE_SCHEMA, SPATIAL_SCHEMA, candidate_rows, insert_envelope
 
 MAX_SECTORS = 16
 MAX_MEMBERS = 128
 MAX_BYTES = 256 * 1024
 REAL_PROFILES = frozenset(('real-five', 'real-solar'))
+DISK_PROFILE = 'real-registry'
 EPOCH_JD = 2461041.5
-SCHEMA = '''
+BASE_SCHEMA = '''
 PRAGMA journal_mode=DELETE;
 CREATE TABLE metadata(key TEXT PRIMARY KEY,value TEXT NOT NULL);
 CREATE TABLE sectors(id TEXT PRIMARY KEY,object_count INTEGER NOT NULL);
 CREATE TABLE bodies(id TEXT PRIMARY KEY,n INTEGER UNIQUE,sector_id TEXT NOT NULL,
  x REAL,y REAL,z REAL,vx REAL,vy REAL,vz REAL);
 CREATE INDEX members ON bodies(sector_id,n);
-CREATE TABLE envelopes(rowid INTEGER PRIMARY KEY,sector_id TEXT NOT NULL,bucket INTEGER NOT NULL);
-CREATE VIRTUAL TABLE bounds USING rtree(rowid,min_x,max_x,min_y,max_y,min_z,max_z,min_t,max_t);
 '''
+SCHEMA = BASE_SCHEMA + '''
+CREATE TABLE envelopes(rowid INTEGER PRIMARY KEY,sector_id TEXT NOT NULL,bucket INTEGER NOT NULL);
+''' + RTREE_SCHEMA
 _timescale = None
 _time_lock = Lock()
 
 
-def normalize_time(at=None, jd_tdb=None):
+def normalize_time(at=None, jd_tdb=None, *, include_selection=False):
     global _timescale
     if (at is None) == (jd_tdb is None):
         raise ValueError('provide exactly one of at (UTC) or jd_tdb (TDB)')
@@ -47,11 +50,13 @@ def normalize_time(at=None, jd_tdb=None):
             if _timescale is None:
                 from skyfield.api import load
                 _timescale = load.timescale(builtin=True)
-            jd = float(_timescale.from_datetime(utc).tdb)
-        return jd, utc.isoformat()
+            t = _timescale.from_datetime(utc)
+        jd = float(t.tdb)
+        return (jd, utc.isoformat(), selection_jd(t)) if include_selection else (jd, utc.isoformat())
     if not math.isfinite(jd_tdb) or not MODEL['tdb_jd_interval'][0] <= jd_tdb < MODEL['tdb_jd_interval'][1]:
         raise ValueError('TDB Julian date outside supported interval')
-    return float(jd_tdb), None
+    jd = float(jd_tdb)
+    return (jd, None, jd) if include_selection else (jd, None)
 
 
 def synthetic_record(n):
@@ -119,7 +124,8 @@ def build_synthetic(path, count, *, bucket_days=365, metrics=None):
         raise ValueError('positive count and bucket_days required')
     specification = {'schema': 1, 'profile': 'synthetic-affine', 'count': count,
                      'bucket_days': bucket_days, 'epoch_jd': EPOCH_JD,
-                     'interval': MODEL['tdb_jd_interval'], 'generator': 'affine-lattice/1'}
+                     'interval': MODEL['tdb_jd_interval'], 'generator': 'affine-lattice/1',
+                     'spatial_windows': True}
     revision = 'synthetic-temporal-' + hashlib.sha256(json.dumps(specification, sort_keys=True).encode()).hexdigest()
     coordinates = contract()
     coordinates.update(source='SYNTHETIC affine lattice; no measured astronomy', source_url=None,
@@ -133,7 +139,6 @@ def build_synthetic(path, count, *, bucket_days=365, metrics=None):
         db.executemany('INSERT INTO bodies VALUES (?,?,?,?,?,?,?,?,?)', (synthetic_record(n) for n in range(count)))
         start, stop = specification['interval']
         buckets = math.ceil((stop - start) / bucket_days)
-        envelope_id = 0
         for sector in range(math.ceil(count / MAX_MEMBERS)):
             sid = f'temporal:{sector:07d}'
             rows = db.execute('SELECT x,y,z,vx,vy,vz FROM bodies WHERE sector_id=? ORDER BY n', (sid,)).fetchall()
@@ -150,11 +155,8 @@ def build_synthetic(path, count, *, bucket_days=365, metrics=None):
                               for row in known for t in (lower_t, upper_t)]
                     # Rtree rounds outward again; nextafter covers Python rounding.
                     bounds.extend((math.nextafter(min(values), -math.inf), math.nextafter(max(values), math.inf)))
-                envelope_id += 1
-                db.execute('INSERT INTO envelopes VALUES (?,?,?)', (envelope_id, sid, bucket))
-                db.execute('INSERT INTO bounds VALUES (?,?,?,?,?,?,?,?,?)',
-                           (envelope_id, *bounds, bucket, bucket))
-    return _publish(path, metadata, fill, metrics)
+                insert_envelope(db, sid, bucket, lower_t, upper_t, bounds)
+    return _publish(path, metadata, fill, metrics, schema=BASE_SCHEMA + SPATIAL_SCHEMA)
 
 
 def ensure_real(path=None, registry=REGISTRY):
@@ -184,8 +186,9 @@ def ensure_real(path=None, registry=REGISTRY):
 
 
 class TemporalIndex:
-    def __init__(self, path, *, expected_profile=None):
+    def __init__(self, path, *, expected_profile=None, registry=None):
         self.expected_profile = expected_profile
+        self.registry = registry
         self.path = Path(path).resolve()
         with self.snapshot() as snapshot:
             self.metadata = snapshot.metadata
@@ -200,15 +203,17 @@ class TemporalIndex:
             db.execute('PRAGMA query_only=ON')
             db.execute('PRAGMA cache_size=-2048')
             db.execute('BEGIN')
-            snapshot = TemporalSnapshot(db)
+            snapshot = TemporalSnapshot(db, self.registry)
             if self.expected_profile and snapshot.metadata['profile'] != self.expected_profile:
                 raise ValueError('incompatible selected temporal publication')
             yield snapshot
 
 
 class TemporalSnapshot:
-    def __init__(self, db):
+    def __init__(self, db, registry=None):
         self.db = db
+        self.registry = registry
+        self._registry_view = None
         rows = db.execute('SELECT key,value FROM metadata LIMIT 33').fetchall()
         if len(rows) > 32:
             raise ValueError('temporal metadata budget exceeded')
@@ -217,7 +222,9 @@ class TemporalSnapshot:
             from data.real_temporal import validate_header
             validate_header(db, self.metadata)
             return
-        if self.metadata.get('schema') != 1 or self.metadata.get('profile') not in ('registry-aggregate', 'synthetic-affine'):
+        profile = self.metadata.get('profile')
+        schema = 4 if profile == DISK_PROFILE else 1
+        if self.metadata.get('schema') != schema or profile not in ('registry-aggregate', 'synthetic-affine', DISK_PROFILE):
             raise ValueError('incompatible temporal publication')
         metadata = self.metadata
         lower, upper = metadata['interval']
@@ -229,9 +236,13 @@ class TemporalSnapshot:
                 or any(metadata['coordinates'][key] != value for key,value in
                        (('unit','km'),('reference_system','ICRF'),('origin','solar_system_barycenter'),('time_scale','TDB')))):
             raise ValueError('invalid temporal model metadata')
-        if metadata['profile'] == 'synthetic-affine' and (type(metadata['bucket_days']) is not int or metadata['bucket_days'] < 1
-                or type(metadata['epoch_jd']) not in (int,float) or not math.isfinite(metadata['epoch_jd'])):
+        if profile in ('synthetic-affine', DISK_PROFILE) and (type(metadata['bucket_days']) is not int or metadata['bucket_days'] < 1):
+            raise ValueError('invalid temporal bucket width')
+        if profile == 'synthetic-affine' and (
+                type(metadata['epoch_jd']) not in (int,float) or not math.isfinite(metadata['epoch_jd'])):
             raise ValueError('invalid affine temporal metadata')
+        if registry is not None and registry.revision != metadata['registry_revision']:
+            raise ValueError('registry and temporal publication revisions differ')
         for name in ('sectors', 'bodies', 'envelopes', 'bounds'):
             if db.execute('SELECT 1 FROM sqlite_master WHERE name=?', (name,)).fetchone() is None:
                 raise ValueError('missing temporal index table')
@@ -246,20 +257,20 @@ class TemporalSnapshot:
         if self.metadata['profile'] == 'registry-aggregate':
             return [{'id': 'solar:verified', 'object_count': self.metadata['count']}]
         bucket = math.floor((jd - start) / self.metadata['bucket_days'])
-        x, y, z = center
-        rows = self.db.execute('''SELECT e.sector_id,s.object_count FROM bounds b
-            JOIN envelopes e ON e.rowid=b.rowid JOIN sectors s ON s.id=e.sector_id
-            WHERE b.max_x>=? AND b.min_x<=? AND b.max_y>=? AND b.min_y<=?
-            AND b.max_z>=? AND b.min_z<=? AND b.min_t<=? AND b.max_t>=? LIMIT ?''',
-            (x-radius,x+radius,y-radius,y+radius,z-radius,z+radius,bucket,bucket,MAX_SECTORS+1)).fetchall()
-        if len(rows) > MAX_SECTORS:
+        exact_time = jd if self.metadata['profile'] == DISK_PROFILE or self.metadata.get('spatial_windows') else None
+        rows = candidate_rows(self.db, center, radius, bucket, MAX_SECTORS + 1, jd=exact_time)
+        if len(rows) > MAX_SECTORS or (rows and rows[0][0] is None):
             raise OverflowError('temporal candidate budget exceeded; reduce radius')
-        if any(not 0 <= row[1] <= MAX_MEMBERS for row in rows):
+        if any(not 0 < row[1] <= MAX_MEMBERS for row in rows) or len({row[0] for row in rows}) != len(rows):
             raise ValueError('invalid temporal candidate member count')
-        return [{'id': row[0], 'object_count': row[1]} for row in rows]
+        result = [{'id': row[0], 'object_count': row[1]} for row in rows]
+        if self.metadata['profile'] == DISK_PROFILE:
+            for sector, row in zip(result, rows):
+                sector.update(min=[row[2], row[4], row[6]], max=[row[3], row[5], row[7]])
+        return result
 
     def members(self, sid):
-        if self.metadata['profile'] in REAL_PROFILES and sid == 'solar:verified':
+        if sid == 'solar:verified' and self.metadata['profile'] in REAL_PROFILES | {DISK_PROFILE}:
             return self.db.execute(
                 "SELECT * FROM bodies WHERE id IN ('sun','earth','moon','mercury','venus') ORDER BY n"
             ).fetchall()
@@ -277,6 +288,12 @@ class TemporalSnapshot:
 
     def object(self, oid):
         return self.db.execute('SELECT * FROM bodies WHERE id=?', (oid,)).fetchone()
+
+    def registry_view(self):
+        if self._registry_view is None:
+            from data.physical_registry import DiskSourceRegistry
+            self._registry_view = DiskSourceRegistry(self.db, self.metadata, self.registry.asset_root)
+        return self._registry_view
 
     def positions(self, rows, jd):
         return [{'id': row['id'], 'status': 'computed' if row['x'] is not None else 'unknown',

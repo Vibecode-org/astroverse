@@ -51,7 +51,7 @@ export function useThree({
   useThreeTime({ simDate, objects, appRef });
 
   // Object selection & camera follow
-  useThreeFollow({ selected, follow, setView, setFollow, appRef, objects });
+  useThreeFollow({ selected, follow, setView, appRef, objects, solarScale });
 
   return { mountRef };
 }

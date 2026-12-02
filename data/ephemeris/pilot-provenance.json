@@ -1,0 +1,153 @@
+{
+  "checked_at": "2026-11-26",
+  "processing": "Removed requester metadata in the DAF comment area; scientific records and descriptors are unchanged.",
+  "resources": [
+    {
+      "id": "ceres",
+      "asset": "pilot-ceres.bsp",
+      "source_url": "https://ssd.jpl.nasa.gov/api/horizons.api?format=json&COMMAND=%271%3B%27&EPHEM_TYPE=SPK&START_TIME=%272000-01-01%27&STOP_TIME=%272030-01-01%27&OBJ_DATA=NO",
+      "upstream_sha256": "8420d2c0d318e043fbc5687973dcd909da3476816d2e81a1e49c2fc2caf04592",
+      "installed_sha256": "e299871838eb5d3c5f50fc5a1e7e510ba4fcd87411b0c552fba71c3fe854beff",
+      "source_epoch": null,
+      "api_version": "1.2",
+      "source_center_solution": "DE441",
+      "source_orbit_solution": "Horizons_SPK:JPL#48",
+      "frame": "NAIF 1 (J2000/ICRF)",
+      "center": 10,
+      "target": 20000001,
+      "spk_type": 21,
+      "raw_tdb_bounds_et": [
+        [
+          -43200.0,
+          14308254.24002564
+        ],
+        [
+          14308254.24002564,
+          631108800.0
+        ],
+        [
+          631108800.0,
+          946728000.0
+        ]
+      ],
+      "execution_date": "Thu Nov 26 11:22:04 2026 (Pasadena time)",
+      "source_orbit_perturbers": "SB441-N16"
+    },
+    {
+      "id": "pallas",
+      "asset": "pilot-pallas.bsp",
+      "source_url": "https://ssd.jpl.nasa.gov/api/horizons.api?format=json&COMMAND=%272%3B%27&EPHEM_TYPE=SPK&START_TIME=%272000-01-01%27&STOP_TIME=%272030-01-01%27&OBJ_DATA=NO",
+      "upstream_sha256": "d6831c83890f07c72237c654c0b15a2e119a2aadb558e6ff0459fe95a41350e5",
+      "installed_sha256": "8cfbda41ef860d865d161f822901db9aab605290e61bfff764003d6618510792",
+      "source_epoch": null,
+      "api_version": "1.2",
+      "source_center_solution": "DE441",
+      "source_orbit_solution": "Horizons_SPK:JPL#74",
+      "frame": "NAIF 1 (J2000/ICRF)",
+      "center": 10,
+      "target": 20000002,
+      "spk_type": 21,
+      "raw_tdb_bounds_et": [
+        [
+          -43200.0,
+          546523200.0
+        ],
+        [
+          546523200.0,
+          946728000.0
+        ]
+      ],
+      "execution_date": "Thu Nov 26 11:22:42 2026 (Pasadena time)",
+      "source_orbit_perturbers": "SB441-N16"
+    },
+    {
+      "id": "vesta",
+      "asset": "pilot-vesta.bsp",
+      "source_url": "https://ssd.jpl.nasa.gov/api/horizons.api?format=json&COMMAND=%274%3B%27&EPHEM_TYPE=SPK&START_TIME=%272000-01-01%27&STOP_TIME=%272030-01-01%27&OBJ_DATA=NO",
+      "upstream_sha256": "b5e1be7218c8c552b2456131a2b96f8ae8bb08439fc994a71087777b94b235b4",
+      "installed_sha256": "ef712f8aa32d98013247425cddc3ac43c1fc61e5862d8b21720e8d6ead47ff77",
+      "source_epoch": null,
+      "api_version": "1.2",
+      "source_center_solution": "DE441",
+      "source_orbit_solution": "Horizons_SPK:JPL#36",
+      "frame": "NAIF 1 (J2000/ICRF)",
+      "center": 10,
+      "target": 20000004,
+      "spk_type": 21,
+      "raw_tdb_bounds_et": [
+        [
+          -43200.0,
+          54886094.47592592
+        ],
+        [
+          54886094.47592592,
+          631108800.0
+        ],
+        [
+          631108800.0,
+          946728000.0
+        ]
+      ],
+      "execution_date": "Thu Nov 26 11:22:45 2026 (Pasadena time)",
+      "source_orbit_perturbers": "SB441-N16"
+    },
+    {
+      "id": "hygiea",
+      "asset": "pilot-hygiea.bsp",
+      "source_url": "https://ssd.jpl.nasa.gov/api/horizons.api?format=json&COMMAND=%2710%3B%27&EPHEM_TYPE=SPK&START_TIME=%272000-01-01%27&STOP_TIME=%272030-01-01%27&OBJ_DATA=NO",
+      "upstream_sha256": "34f2a7f443b93ca267a3ce58134d30771abae90f2659fd3b66a615e396522391",
+      "installed_sha256": "ffd6fadb82eb68bab88cbf489923c8a9a63f378db0bc95d3bb47b9abc21d9a88",
+      "source_epoch": null,
+      "api_version": "1.2",
+      "source_center_solution": "DE441",
+      "source_orbit_solution": "Horizons_SPK:JPL#129",
+      "frame": "NAIF 1 (J2000/ICRF)",
+      "center": 10,
+      "target": 20000010,
+      "spk_type": 21,
+      "raw_tdb_bounds_et": [
+        [
+          -43200.0,
+          582465600.0
+        ],
+        [
+          582465600.0,
+          946728000.0
+        ]
+      ],
+      "execution_date": "Thu Nov 26 11:22:47 2026 (Pasadena time)",
+      "source_orbit_perturbers": "SB441-N16"
+    },
+    {
+      "id": "ceres",
+      "asset": "pilot-ceres-update.bsp",
+      "source_url": "https://ssd.jpl.nasa.gov/api/horizons.api?format=json&COMMAND=%271%3B%27&EPHEM_TYPE=SPK&START_TIME=%271999-01-01%27&STOP_TIME=%272032-01-01%27&OBJ_DATA=NO",
+      "upstream_sha256": "657fc850161b0491a4f62eb9f5d8ca3e9232f5f0883a8bbdf1dbea964adb2f11",
+      "installed_sha256": "f52f9d10da4dd453d811c43c89d1fe0acdaeea41012b63c6c297542c8134a227",
+      "source_epoch": null,
+      "api_version": "1.2",
+      "source_center_solution": "DE441",
+      "source_orbit_solution": "Horizons_SPK:JPL#48",
+      "frame": "NAIF 1 (J2000/ICRF)",
+      "center": 10,
+      "target": 20000001,
+      "spk_type": 21,
+      "raw_tdb_bounds_et": [
+        [
+          -31579200.0,
+          14308254.24002564
+        ],
+        [
+          14308254.24002564,
+          631108800.0
+        ],
+        [
+          631108800.0,
+          1009800000.0
+        ]
+      ],
+      "execution_date": "Thu Nov 26 11:23:46 2026 (Pasadena time)",
+      "source_orbit_perturbers": "SB441-N16"
+    }
+  ]
+}

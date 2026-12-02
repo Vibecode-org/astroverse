@@ -19,6 +19,7 @@ class EntrypointTests(unittest.TestCase):
         self.args.start()
         self.addCleanup(self.args.stop)
         self.runtime = patch.object(entrypoint, "ensure_runtime", return_value="runtime/catalog.sqlite").start()
+        self.physical = patch.object(entrypoint, "configure_physical_publication").start()
         self.execute = patch.object(entrypoint.os, "execvp").start()
         self.addCleanup(patch.stopall)
 
@@ -26,6 +27,7 @@ class EntrypointTests(unittest.TestCase):
         self.execute.side_effect = lambda *_: self.runtime.assert_called_once_with(full=False)
         entrypoint.main()
         self.execute.assert_called_once_with("uvicorn", ["uvicorn", "app:app"])
+        self.physical.assert_called_once_with()
 
     def test_runtime_failure_prevents_api_without_fallback(self):
         for error in (ValueError("unsupported schema"), OSError("missing publication"), sqlite3.DatabaseError("corrupt")):
@@ -38,6 +40,7 @@ class EntrypointTests(unittest.TestCase):
         with patch.object(sys, "argv", ["entrypoint.py", "python", "-m", "unittest"]):
             entrypoint.main()
         self.runtime.assert_not_called()
+        self.physical.assert_not_called()
         self.execute.assert_called_once_with("python", ["python", "-m", "unittest"])
 
     def test_missing_command(self):

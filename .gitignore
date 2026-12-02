@@ -41,3 +41,4 @@ logs/
 
 # Versioned, verified delivery artifact is source-controlled; lock is local.
 data/bootstrap/*.lock
+data/physical/*.lock

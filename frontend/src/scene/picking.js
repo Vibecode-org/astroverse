@@ -13,24 +13,31 @@ export function attachPicking({ domElement, camera, meshes, catalogByMesh, onPic
 
   // Отсекаем клик от перетаскивания камеры: без этого orbit-проводка
   // заканчивается «выделением» объекта, мимо которого тянули.
-  let isDragging = false;
-  let startX = 0;
-  let startY = 0;
+  let press = null;
 
-  const onPointerDown = (e) => {
-    startX = e.clientX;
-    startY = e.clientY;
-    isDragging = false;
-  };
-
-  const onPointerMove = (e) => {
-    if (Math.hypot(e.clientX - startX, e.clientY - startY) > 5) {
-      isDragging = true;
+  const onPointerDown = event => {
+    if (event.isPrimary === false) {
+      press = null; // A multi-pointer camera gesture consumes the press.
+    } else if (event.button === 0) {
+      press = {id:event.pointerId,x:event.clientX,y:event.clientY};
     }
   };
 
+  const ownsPress = event => press && event.pointerId === press.id;
+  const moved = event => Math.hypot(event.clientX - press.x, event.clientY - press.y) > 5;
+  const onPointerMove = event => {
+    if (ownsPress(event) && moved(event)) press = null;
+  };
+  const onPointerCancel = event => {
+    if (ownsPress(event)) press = null;
+  };
+  const onBlur = () => { press = null; };
+
   const onPointerUp = (event) => {
-    if (isDragging) return;
+    if (!ownsPress(event)) return;
+    const click = event.button === 0 && event.isPrimary !== false && !moved(event);
+    press = null;
+    if (!click) return;
 
     const rect = domElement.getBoundingClientRect();
     // Клик за пределами canvas даёт rect.width = 0 и, без этой проверки,
@@ -72,10 +79,16 @@ export function attachPicking({ domElement, camera, meshes, catalogByMesh, onPic
   domElement.addEventListener('pointerdown', onPointerDown);
   domElement.addEventListener('pointermove', onPointerMove);
   domElement.addEventListener('pointerup', onPointerUp);
+  domElement.addEventListener('pointercancel', onPointerCancel);
+  domElement.addEventListener('lostpointercapture', onPointerCancel);
+  window.addEventListener('blur', onBlur);
 
   return function detach() {
     domElement.removeEventListener('pointerdown', onPointerDown);
     domElement.removeEventListener('pointermove', onPointerMove);
     domElement.removeEventListener('pointerup', onPointerUp);
+    domElement.removeEventListener('pointercancel', onPointerCancel);
+    domElement.removeEventListener('lostpointercapture', onPointerCancel);
+    window.removeEventListener('blur', onBlur);
   };
 }

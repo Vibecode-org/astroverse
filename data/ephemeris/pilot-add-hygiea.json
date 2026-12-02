@@ -1,0 +1,109 @@
+{
+  "format": "astroverse-physical-import/1",
+  "source": {
+    "checked_at": "2026-11-26",
+    "inventory_url": "https://ssd-api.jpl.nasa.gov/doc/horizons.html",
+    "selection": "A fourth numbered main-belt body from the same Horizons SPK format, for the incremental publication check.",
+    "gaps": []
+  },
+  "records": [
+    {
+      "body": {
+        "id": "hygiea",
+        "name": "Гигея",
+        "kind": "asteroid",
+        "color": "#8f8b85",
+        "target": 20000010,
+        "identity_type": "body_center",
+        "parent_id": "sun",
+        "model_id": "jpl-horizons-hygiea",
+        "chain": [
+          [
+            0,
+            10
+          ],
+          [
+            10,
+            20000010
+          ]
+        ],
+        "aliases": [
+          "Hygiea",
+          "10 Hygiea",
+          "(10) Hygiea",
+          "10_hygiea",
+          "A849 GA"
+        ],
+        "identifiers": {
+          "NAIF": "20000010",
+          "MPC": "10"
+        },
+        "card_id": "10_hygiea"
+      },
+      "model": {
+        "id": "jpl-horizons-hygiea",
+        "provider": "NASA/JPL",
+        "model": "Horizons JPL#129, heliocentric SPK type 21 + DE440s Sun",
+        "provider_revision": "Horizons_SPK:JPL#129",
+        "revision": "horizons-spk21-de440s-ffd6fadb82eb68ba",
+        "solver": "jpl-spk-chain",
+        "source": "NASA/JPL Horizons SPK JPL#129",
+        "source_url": "https://ssd.jpl.nasa.gov/api/horizons.api?format=json&COMMAND=%2710%3B%27&EPHEM_TYPE=SPK&START_TIME=%272000-01-01%27&STOP_TIME=%272030-01-01%27&OBJ_DATA=NO",
+        "asset": "pilot-hygiea.bsp",
+        "sha256": "ffd6fadb82eb68bab88cbf489923c8a9a63f378db0bc95d3bb47b9abc21d9a88",
+        "axes": "right-handed equatorial XYZ, NAIF frame 1 (J2000/ICRF)",
+        "reference_system": "ICRF",
+        "origin": "solar_system_barycenter",
+        "unit": "km",
+        "identity_namespace": "NAIF",
+        "time_scale": "TDB",
+        "utc_interval": [
+          "2000-01-01T00:00:00+00:00",
+          "2027-06-28T00:00:00+00:00"
+        ],
+        "tdb_jd_interval": [
+          2451544.5,
+          2462502.5
+        ],
+        "interval_end": "exclusive",
+        "source_epoch": null,
+        "source_epoch_status": "time-dependent ephemeris, not a catalog epoch",
+        "accuracy": null,
+        "accuracy_status": "absolute trajectory uncertainty is not included in the kernel",
+        "chain_assets": [
+          "jpl-de440s",
+          null
+        ]
+      },
+      "coverage": [
+        [
+          2451544.5,
+          2462502.5
+        ]
+      ],
+      "visual": {
+        "id": "hygiea",
+        "target": 20000010,
+        "shape": null,
+        "size": {
+          "mean_radius_km": 203.56,
+          "source_id": "horizons-hygiea-physical"
+        },
+        "orientation": null,
+        "surface": null,
+        "photometry": null
+      }
+    }
+  ],
+  "visual_sources": [
+    {
+      "id": "horizons-hygiea-physical",
+      "title": "NASA/JPL Horizons (10) Hygiea physical parameters",
+      "url": "https://ssd.jpl.nasa.gov/api/horizons.api?format=json&COMMAND=%2710%3B%27&EPHEM_TYPE=SPK&START_TIME=%272000-01-01%27&STOP_TIME=%272030-01-01%27&OBJ_DATA=NO",
+      "revision": "Horizons_SPK:JPL#129",
+      "sha256": "ffd6fadb82eb68bab88cbf489923c8a9a63f378db0bc95d3bb47b9abc21d9a88",
+      "notes": "RAD in km from the Horizons SPK source comments. Shape, orientation, surface and photometry are not specified here.",
+      "license": null
+    }
+  ]
+}

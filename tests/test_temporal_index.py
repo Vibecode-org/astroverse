@@ -7,6 +7,9 @@ import sqlite3
 import tempfile
 import unittest
 from unittest.mock import patch
+from fastapi import FastAPI
+from fastapi.testclient import TestClient
+from backend.position_api import install_position_api
 
 from data.real_temporal import CORE_IDS, OBJECTS, PROFILE, SECTORS, build_real, source_page
 from data.temporal_index import (TemporalIndex, build_synthetic, ensure_real,
@@ -38,6 +41,17 @@ class TemporalIndexTests(unittest.TestCase):
                 snapshot.candidates([0, 0, 0], 1e12, EPOCH_JD)
             self.assertTrue(any('LIMIT 17' in sql for sql in statements))
             self.assertFalse(any('FROM bodies' in sql for sql in statements))
+
+    def test_synthetic_metadata_lookup_preserves_the_synthetic_label(self):
+        app = FastAPI()
+        install_position_api(app, lambda *_: False, temporal_index_factory=lambda: self.index)
+        with TestClient(app) as client:
+            response = client.get('/api/sources/v1/objects', params=[
+                ('id', 'synthetic-0000000'), ('id', 'missing'), ('id', 'synthetic-0000000')])
+        self.assertEqual(response.status_code, 200, response.text)
+        result = response.json()
+        self.assertTrue(result['synthetic'])
+        self.assertEqual([row['id'] for row in result['objects']], ['synthetic-0000000'])
 
     def test_members_exact_time_null_and_unknown(self):
         with self.index.snapshot() as snapshot:
@@ -192,6 +206,22 @@ class RealTemporalPublicationTests(unittest.TestCase):
             ensure_real(self.path)
         with index.snapshot() as snapshot, self.assertRaisesRegex(ValueError, 'invalid solar source'):
             source_page(snapshot.db, snapshot.metadata, 0, 128, 'ЛУНА')
+
+    @unittest.skipUnless(PROFILE == 'real-solar', 'requires the installed expanded publication')
+    def test_legacy_solar_release_delivers_pinned_exact_visual_metadata(self):
+        app = FastAPI()
+        install_position_api(app, lambda *_: False, temporal_index_factory=lambda: self.index)
+        with TestClient(app) as client:
+            url = '/api/sources/v1/objects'
+            page = client.get(url, params={'limit': 2}).json()
+            response = client.get(url, params=[('id', 'earth'), ('id', 'jupiter'), ('id', 'missing'),
+                                               ('revision', page['revision'])])
+        self.assertEqual(response.status_code, 200, response.text)
+        result = response.json()
+        self.assertEqual(result['revision'], page['revision'])
+        self.assertEqual([row['id'] for row in result['objects']], ['earth', 'jupiter'])
+        self.assertEqual([row['id'] for row in result['visuals']['objects']], ['earth', 'jupiter'])
+        self.assertTrue(result['visuals']['sources'])
 
     def test_missing_selected_publication_and_wrong_live_profile(self):
         index = ensure_real(self.path)

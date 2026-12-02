@@ -1,19 +1,23 @@
-import { useState, useEffect, useRef } from 'react';
+import { useCallback, useState, useEffect, useRef } from 'react';
 
-const DAY_MS = 86400000;
 const UPDATE_INTERVAL_MS = 100;
 const MAX_FRAME_GAP_MS = 1000;
 
 export function useTimeEngine({ nowMode = false } = {}) {
   const nowModeRef = useRef(nowMode);
   nowModeRef.current = nowMode;
-  const [simDate, setSimDate] = useState(() => new Date());
+  const [simDate, updateSimDate] = useState(() => new Date());
   // Скорость = симулированных СЕКУНД за реальную секунду. Раньше множитель
   // означал «дней за секунду», из-за чего ×1 был суточным ускорением, а
   // реального времени в приложении не существовало вовсе.
   const [timeMultiplier, setTimeMultiplier] = useState(1);
   const [isPaused, setIsPaused] = useState(false);
   const clockRef = useRef(null);
+  const setSimDate = useCallback(update => {
+    clockRef.current?.seek(typeof update === 'function');
+    // A seek must commit even if its updater returns the existing Date.
+    updateSimDate(previous => new Date(typeof update === 'function' ? update(previous) : update));
+  }, []);
 
   useEffect(() => {
     let raf = null;
@@ -23,6 +27,7 @@ export function useTimeEngine({ nowMode = false } = {}) {
     let paused = isPaused;
     let multiplier = timeMultiplier;
     let hidden = document.hidden;
+    let seeking = false;
 
     const flush = () => {
       // Capture the delta before resetting it: React may defer the updater.
@@ -30,12 +35,13 @@ export function useTimeEngine({ nowMode = false } = {}) {
       pendingSimulationMs = 0;
       elapsedSinceUpdate = 0;
       if (delta !== 0) {
-        setSimDate(prev => nowModeRef.current && multiplier === 1
-            ? new Date() : new Date(prev.getTime() + delta));
+        const wallDate = nowModeRef.current && multiplier === 1 ? new Date() : null;
+        updateSimDate(prev => wallDate ?? new Date(prev.getTime() + delta));
       }
     };
 
     const advance = now => {
+      if (seeking) return;
       const elapsed = now - lastTime;
       lastTime = now;
       // Ignore suspended frames, but retain the full elapsed time of normal frames.
@@ -59,12 +65,34 @@ export function useTimeEngine({ nowMode = false } = {}) {
       raf = !paused && !hidden ? requestAnimationFrame(tick) : null;
     };
 
-    clockRef.current = (nextPaused, nextMultiplier) => {
-      advance(performance.now());
-      flush();
-      paused = nextPaused;
-      multiplier = nextMultiplier;
-      schedule();
+    clockRef.current = {
+      commit(nextPaused, nextMultiplier) {
+        if (paused !== nextPaused || multiplier !== nextMultiplier) {
+          const now = performance.now();
+          // A pause or rate change in the seek's commit starts at the new
+          // date. Elapsed time after the seek cannot use the previous rate.
+          if (seeking) lastTime = now;
+          else {
+            advance(now);
+            flush();
+          }
+          paused = nextPaused;
+          multiplier = nextMultiplier;
+          schedule();
+        }
+        seeking = false;
+      },
+      seek(relative) {
+        if (relative) {
+          advance(performance.now());
+          flush();
+        } else {
+          lastTime = performance.now();
+          pendingSimulationMs = 0;
+          elapsedSinceUpdate = 0;
+        }
+        seeking = true;
+      },
     };
 
     const onVisibilityChange = () => {
@@ -85,8 +113,8 @@ export function useTimeEngine({ nowMode = false } = {}) {
   }, []);
 
   useEffect(() => {
-    clockRef.current?.(isPaused, timeMultiplier);
-  }, [isPaused, timeMultiplier]);
+    clockRef.current?.commit(isPaused, timeMultiplier);
+  }, [simDate, isPaused, timeMultiplier]);
 
   return { simDate, setSimDate, timeMultiplier, setTimeMultiplier, isPaused, setIsPaused };
 }

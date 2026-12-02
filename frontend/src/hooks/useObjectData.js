@@ -17,7 +17,9 @@ import { readBinaryCatalog } from '../data/readBinaryCatalog.js';
  */
 export function useObjectData() {
   const [objects, setObjects] = useState([]);
-  const [selected, setSelected] = useState(null);
+  const [sceneSelection, setSelected] = useState(null);
+  const [details, setDetails] = useState(null);
+  const selected = details && details.selection === sceneSelection ? details.card : sceneSelection;
   const [query, setQuery] = useState('');
   const [view, setView] = useState('solar');
   const [follow, setFollow] = useState(false);
@@ -32,7 +34,8 @@ export function useObjectData() {
   const appRef = useRef({});
 
   useEffect(() => {
-    let cancelled = false;
+    const controller = new AbortController();
+    const { signal } = controller;
     const started = performance.now();
     performance.mark('astroverse:catalog-load-start');
 
@@ -48,20 +51,22 @@ export function useObjectData() {
     const load = async () => {
       try {
         // Solar JSON is small and carries the metadata buildSolarLayout needs.
-        const solarResponse = await fetch('/api/objects?scale=solar');
+        const solarResponse = await fetch('/api/objects?scale=solar', {signal});
         if (!solarResponse.ok) {
           throw new Error(`solar catalog HTTP ${solarResponse.status}`);
         }
         const solar = await solarResponse.json();
+        if (signal.aborted) return;
 
         // v2 binary is explicit (`?format=v2`); v1 stays the default for older
         // clients. `scale=solar` is intentionally not applied here: the binary
         // payload is one request and solar rows are dropped on the client.
-        const binaryResponse = await fetch('/api/objects?format=v2');
+        const binaryResponse = await fetch('/api/objects?format=v2', {signal});
         if (!binaryResponse.ok) {
           throw new Error(`binary catalog HTTP ${binaryResponse.status}`);
         }
         const buffer = await binaryResponse.arrayBuffer();
+        if (signal.aborted) return;
 
         performance.mark('astroverse:binary-parse-start');
         const parsed = readBinaryCatalog(buffer);
@@ -81,7 +86,6 @@ export function useObjectData() {
         const binaryObjects = parsed.objects.filter((obj) => obj.scale !== 'solar');
         const merged = [...solar, ...binaryObjects];
 
-        if (cancelled) return;
         setObjects(merged);
         setCatalogInfo({
           source: 'binary-v2',
@@ -96,19 +100,20 @@ export function useObjectData() {
         setLoading(false);
         finish();
       } catch (err) {
+        if (signal.aborted || err.name === 'AbortError') return;
         console.warn('Binary catalog unavailable, falling back to JSON:', err);
         try {
-          const response = await fetch('/api/objects');
+          const response = await fetch('/api/objects', {signal});
           if (!response.ok) throw new Error(`HTTP ${response.status}`);
           const data = await response.json();
-          if (cancelled) return;
+          if (signal.aborted) return;
           setObjects(data);
           setCatalogInfo({ source: 'json-fallback', total: data.length });
           setLoading(false);
           finish();
         } catch (fallbackError) {
+          if (signal.aborted || fallbackError.name === 'AbortError') return;
           console.error('API Fetch Error:', fallbackError);
-          if (cancelled) return;
           setErrorDetails('Ошибка API: ' + fallbackError.message);
           setLoading(false);
           finish();
@@ -117,7 +122,7 @@ export function useObjectData() {
     };
 
     load();
-    return () => { cancelled = true; };
+    return () => controller.abort();
   }, []);
 
   // Full metadata (description/facts/telemetry) is not part of the compact
@@ -125,28 +130,25 @@ export function useObjectData() {
   // the card once on selection. The object list and scene keep working with
   // the binary row while the request is in flight.
   useEffect(() => {
-    if (!selected || selected.description !== undefined || selected._detailsLoaded) {
+    if (!sceneSelection || sceneSelection.description !== undefined) {
       return undefined;
     }
-    let cancelled = false;
-    fetch(`/api/objects/${encodeURIComponent(selected.id)}`)
+    const controller = new AbortController();
+    const {signal} = controller;
+    fetch(`/api/objects/${encodeURIComponent(sceneSelection.id)}`, {signal})
       .then((response) => (response.ok ? response.json() : null))
       .then((details) => {
-        if (cancelled || !details) return;
-        setSelected((previous) => (
-          previous && previous.id === details.id
-            ? { ...previous, ...details, _detailsLoaded: true }
-            : previous
-        ));
+        if (signal.aborted || details?.id !== sceneSelection.id) return;
+        setDetails({selection:sceneSelection,card:{...sceneSelection,...details,_detailsLoaded:true}});
       })
       .catch((err) => {
-        console.warn(`Failed to load details for ${selected.id}:`, err);
+        if (!signal.aborted && err.name !== 'AbortError') console.warn(`Failed to load details for ${sceneSelection.id}:`, err);
       });
-    return () => { cancelled = true; };
-  }, [selected, setSelected]);
+    return () => controller.abort();
+  }, [sceneSelection]);
 
   return {
-    objects, setObjects, selected, setSelected, query, setQuery,
+    objects, setObjects, selected, sceneSelection, setSelected, query, setQuery,
     view, setView, follow, setFollow, loading, setLoading,
     errorDetails, setErrorDetails, panelTab, setPanelTab,
     appRef, solarScale, setSolarScale, catalogInfo,

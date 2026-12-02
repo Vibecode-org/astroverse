@@ -1,8 +1,7 @@
 # Свободная камера
 
 `frontend/src/physical/flight.js` — ввод/6DoF;
-`PhysicalScene.jsx` — Float64 опора, rebase, область manager.
-Renderer/controls сохраняются. Поверхности, посадка и галактический полёт открыты.
+`PhysicalScene.jsx` — Float64 опора, rebase и область загрузки.
 
 ## Управление
 
@@ -22,28 +21,21 @@ Renderer/controls сохраняются. Поверхности, посадка
 
 ## Время, координаты и загрузка
 
-Опора полёта: замороженные canonical Float64, sector/system/body путь, offset km;
-мировая камера не зависит от GPU Float32. Единица100000km. При local length>100
-render units offset переносится в опору с противоположной трансляцией camera/
-target/layer до render; quaternion/centers неизменны. Новое время двигает только
-тела; null/error очищает слой. Вычитание компонентов путей до сложения сохраняет
-заданную локальную детализацию при общем начале1e18km.
+Опора камеры включает фиксированный путь sector/system/body и смещение в км.
+При локальном удалении более 100 единиц рендера смещение переносится в опору,
+а camera/target/layer получают противоположную трансляцию до отрисовки.
+Поворот камеры и центры сохраняются. [Преобразования](HIERARCHY.md)
 
 Охват при входе `max(3e6km,2×distance(camera,orbit target))`; сохраняется при
 rebase/выходе, может расти при orbit zoom-out; refocus начинает новый.
-Перевыбор при сдвиге>radius/8. Nearby `ox/oy/oz` — полный неподвижный ICRF/SSB
-origin km, `dx/dy/dz` — смещение; без origin anchor движется.
-Неполный/нечисловой origin отвергается до ETag; HTTP координаты±1e13km абсолютные.
-После остановки грузится последняя область без экстраполяции/старой даты.
-Staging фиксирует origin; commit компенсирует rebase общей линейной трансляцией
-GPU/picking. До commit виден целый прежний frame; explicit refocus скрывает его.
+Выборка обновляется при сдвиге более radius/8. Commit компенсирует rebase,
+случившийся во время staging, общей линейной трансляцией для GPU и picking.
+[Запрос области и смена кадра](PHYSICAL_STREAMING.md)
 
 ## Допуски и бюджеты до итоговых измерений
 
 Paused canonical centers побитово неизменны. CPU continuity≤1e−6km;
 GPU roundoff≤max(1e−6render units, |value|×1e−7); rebase≤0.05CSSpx.
-Допуски арифметические, не physical uncertainty; Horizons regression —1km.
 Camera/apply/LOD p95, max≤1/8, 16/50, 1/8ms. Camera исключает перепроекцию;
-apply включает decode/slots/transforms/rebase. CPU submission не GPU fence/fps;
-resource cycles не исключают все JS/driver утечки.
+apply включает decode, slots, transforms и rebase.
 Команды — [tests/README](../tests/README.md), результаты — [TEST_COVERAGE](TEST_COVERAGE.md).

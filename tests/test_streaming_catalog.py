@@ -56,6 +56,28 @@ class StreamingCatalogTests(unittest.TestCase):
     def test_full_seed_matches_reference_without_loss(self):
         self.compare(load_catalog(Path(__file__).parents[1]/'data/catalog_seed.json'))
 
+    def test_rebuild_uses_source_if_old_sector_rows_disagree_with_their_revision(self):
+        items = [star('a', 1, description='Original payload'), star('b', 34, description='Original search'),
+                 star('c', 68), star('d', 99)]
+        prior = self.root / 'previous.sqlite'
+        build_sector_index(prior, items)
+        with sqlite3.connect(prior) as db:
+            db.execute("UPDATE objects SET payload=json_set(payload, '$.name', 'Stale') WHERE id='a'")
+            db.execute("UPDATE objects SET search_blob='stale' WHERE id='b'")
+            db.execute("DELETE FROM objects WHERE id='c'")
+
+        rebuilt = build_streaming_index(self.target, None, objects=items, previous_path=prior)
+        self.assertEqual(rebuilt['reused_sectors'], 1)
+        with DiskCatalog(self.target).snapshot() as snapshot:
+            self.assertEqual(list(snapshot.select()), items)
+            self.assertEqual([row['id'] for row in snapshot.select(q='original search')], ['b'])
+            self.assertEqual(list(snapshot.select(q='stale')), [])
+
+        recovered = build_streaming_index(self.target, None, objects=items[::-1], previous_path=self.target)
+        self.assertEqual(recovered['reused_sectors'], len(items))
+        with DiskCatalog(self.target).snapshot() as snapshot:
+            self.assertEqual(list(snapshot.select()), items[::-1])
+
     def test_invalid_data_never_replaces_previous_publication(self):
         self.compare([star('a',1)])
         before = self.target.read_bytes()

@@ -159,9 +159,22 @@ test('raycast selection respects hidden parents, drag threshold and listener cle
   const obj = body('hit'), pick = vi.fn(), fallback = vi.fn(() => obj);
   const detach = attachPicking({ domElement: el, camera, meshes: new Map([['a', mesh]]),
     catalogByMesh: new Map([[group, obj]]), onPick: pick, lod: { pick: fallback } });
-  const event = (type, x = 510, y = 520) => el.dispatchEvent(new MouseEvent(type, { clientX: x, clientY: y }));
+  const event = (type, x = 510, y = 520, button = 0) => el.dispatchEvent(new MouseEvent(type, { clientX: x, clientY: y, button }));
   event('pointerdown'); event('pointerup'); expect(pick).toHaveBeenCalledWith(obj, 'local');
   pick.mockClear(); event('pointerdown'); event('pointermove', 530); event('pointerup'); expect(pick).not.toHaveBeenCalled();
+  event('pointerup'); expect(pick).not.toHaveBeenCalled();
+  event('pointerdown', 510, 520, 2); event('pointerup', 510, 520, 2); expect(pick).not.toHaveBeenCalled();
+  event('pointerdown'); event('pointercancel'); event('pointerup'); expect(pick).not.toHaveBeenCalled();
+  event('pointerdown'); event('pointerup', 530); expect(pick).not.toHaveBeenCalled();
+  const touch = (type, pointerId, isPrimary, x = 510) => el.dispatchEvent(Object.assign(
+    new MouseEvent(type, {clientX:x,clientY:520}), {pointerId,isPrimary},
+  ));
+  touch('pointerdown', 1, true);
+  touch('pointerdown', 2, false);
+  touch('pointermove', 2, false, 530);
+  touch('pointerup', 2, false, 530);
+  touch('pointerup', 1, true);
+  expect(pick).not.toHaveBeenCalled();
   group.visible = false; event('pointerdown'); event('pointerup'); expect(fallback).toHaveBeenCalled();
   detach(); pick.mockClear(); event('pointerdown'); event('pointerup'); expect(pick).not.toHaveBeenCalled();
 });

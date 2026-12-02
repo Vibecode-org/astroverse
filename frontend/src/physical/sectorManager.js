@@ -91,8 +91,8 @@ export class PhysicalSectorManager {
     if (state.controller.signal.aborted || state.generation !== this.generation || attemptSignal?.aborted) throw abortError();
   }
   load({milliseconds, neighborhood=null, anchor='earth', signal, context='', retainPrevious=false,
-    retentionContext=null, includeSun=false}={}) {
-    context = JSON.stringify([context, neighborhood, anchor, includeSun]);
+    retentionContext=null, includeSun=false, narrowOverview=false}={}) {
+    context = JSON.stringify([context, neighborhood, anchor, includeSun, narrowOverview]);
     const residencyKey = retentionContext === null ? context : JSON.stringify([retentionContext, anchor, includeSun]);
     const key = JSON.stringify([milliseconds, neighborhood, anchor, context]);
     if (this.current?.key === key && this.current.signal === signal && !signal?.aborted) return this.current.promise;
@@ -112,7 +112,7 @@ export class PhysicalSectorManager {
     if (signal?.aborted) abort();
     // Drain aborted workers before admitting the next selection, so context
     // churn cannot temporarily exceed the manager's transport concurrency.
-    const select = async () => { this.check(state); return this.select(state, neighborhood, anchor, includeSun); };
+    const select = async () => { this.check(state); return this.select(state, neighborhood, anchor, includeSun, narrowOverview); };
     state.promise = (drained ? drained.then(select) : select()).finally(() => {
       signal?.removeEventListener('abort', abort);
       if (this.current === state) this.current = null;
@@ -158,11 +158,13 @@ export class PhysicalSectorManager {
         if (status === 409) throw new PositionRevisionChanged();
         if (!ok) {
           const error = new Error(body?.detail?.message || `Эфемериды: HTTP ${status}`);
+          error.code = body?.detail?.code;
           error.transient = [502,503,504].includes(status);
           const raw = result.retryAfter;
           const delay = /^\d+$/.test(raw || '') ? Number(raw)*1000 : Date.parse(raw)-Date.now();
           if (error.transient && Number.isFinite(delay)) retryDelay=Math.max(retryDelay,Math.min(2000,delay));
-          error.permanent = [400,401,403,404,413,422].includes(status); throw error;
+          error.permanent = [400,401,403,404,413,422].includes(status) && error.code !== 'anchor_position_unavailable';
+          throw error;
         }
         if (!body) fail('Некорректный ответ сервера эфемерид');
         if (body.objects?.length > this.limits.sectorObjects) fail('Превышен размер физического сектора');
@@ -241,9 +243,10 @@ export class PhysicalSectorManager {
     if (bytes > this.limits.response) fail('Превышен размер ответа сектора');
     return {body, bytes, status:response.status, ok:response.ok, retryAfter:response.headers?.get?.('Retry-After')};
   }
-  async select(state, neighborhood, anchor, includeSun) {
+  async select(state, neighborhood, anchor, includeSun, narrowOverview) {
     const params = new URLSearchParams({at:new Date(state.milliseconds).toISOString(), anchor});
-    const area = neighborhood || (anchor === 'earth' ? INITIAL_EARTH_AREA : {offset:[0,0,0], radius:1e13});
+    const area = neighborhood || (anchor === 'earth' ? INITIAL_EARTH_AREA
+      : {offset:[0,0,0], radius:includeSun ? INITIAL_EARTH_AREA.radius : 1e13});
     ['dx','dy','dz'].forEach((key,a) => params.set(key, String(area.offset[a])));
     if(area.origin)['ox','oy','oz'].forEach((key,a)=>params.set(key,String(area.origin[a])));
     params.set('radius', String(area.radius));
@@ -256,7 +259,18 @@ export class PhysicalSectorManager {
         state.attempt = attempt;
         const controller = new AbortController();
         try {
-          const manifest = await this.request(state, this.root+'nearby?'+params, controller.signal);
+          const nearby = query => this.request(state, this.root+'nearby?'+query, controller.signal);
+          let manifest;
+          try {
+            manifest = await nearby(params);
+          } catch (error) {
+            if (!narrowOverview || error.code !== 'temporal_candidate_overflow'
+                || area.origin || area.radius <= INITIAL_EARTH_AREA.radius) throw error;
+            const local = new URLSearchParams(params);
+            for (const axis of ['dx','dy','dz']) local.set(axis, '0');
+            local.set('radius', String(INITIAL_EARTH_AREA.radius));
+            manifest = {...await nearby(local), localOverview:true};
+          }
           this.account(state);
           const anchorPosition = manifest.query?.anchor_position_km;
           if (anchorPosition !== undefined && (area.origin || manifest.query.anchor !== anchor
@@ -309,7 +323,7 @@ export class PhysicalSectorManager {
           const frame = large ? await combineLargePositionFrames(manifest,bodies,()=>this.check(state),
             ms=>this.onPhase?.({kind:'merge_slice_cpu',ms})) : combinePositionFrames(manifest, bodies, state.milliseconds);
           this.onPhase?.({kind:large?"merge_elapsed":"merge_cpu",ms:performance.now()-mergeStart});
-          return this.publish(state, frame);
+          return this.publish(state, manifest.localOverview ? {...frame, localOverview:true} : frame);
         } catch (error) {
           controller.abort(); state.cost = emptyCost(); state.pending = 0; state.queue = 0;
           this.check(state);

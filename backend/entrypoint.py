@@ -56,6 +56,18 @@ def configure_remote_release():
     LOG.info('Using manifest-pinned remote release %s', digest)
 
 
+def configure_physical_publication():
+    from data.physical_publication import BOOTSTRAP_ROOT, DEFAULT_ROOT, ensure_publication
+
+    selected = os.environ.get('ASTROVERSE_PHYSICAL_PATH')
+    if not selected and (os.environ.get('ASTROVERSE_REAL_TEMPORAL_PATH') or not (BOOTSTRAP_ROOT / 'CURRENT').is_file()):
+        return
+    root = Path(selected or DEFAULT_ROOT).resolve()
+    publication = ensure_publication(root)
+    os.environ['ASTROVERSE_PHYSICAL_PATH'] = str(root)
+    LOG.info('Using physical registry %s', publication.revision)
+
+
 def main():
     command = sys.argv[1:]
     if not command:
@@ -71,6 +83,7 @@ def main():
             # entrypoint opens/bootstrap-publishes without a duplicate warm scan.
             target = ensure_runtime(full=False)
             LOG.info("Using SQLite catalog (%s): %s", os.environ.get('ASTROVERSE_CATALOG_MODE', 'offline'), target)
+            configure_physical_publication()
         except (ValueError, OSError, KeyError, TypeError, OverflowError, sqlite3.Error) as exc:
             LOG.error("Catalog preparation failed; API will not start: %s", exc)
             return 1
