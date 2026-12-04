@@ -130,6 +130,11 @@ export default function PhysicalApp() {
     registryPage(params, controller.signal)
       .then(data => {
         if (controller.signal.aborted) return;
+        // A rollback can reactivate the same content hash.
+        if (!pin && rejectedRevision != null && data.revision === rejectedRevision
+            && conflictRevision.current === rejectedRevision) {
+          conflictRevision.current = null;
+        }
         setProfile(data.profile || null);
         if (data.profile === 'synthetic-s100k' && !page) { setCenterId('synthetic-origin'); setOverview(true); }
         if (currentOffset !== offset) setPages(FIRST_PAGE);
@@ -142,7 +147,7 @@ export default function PhysicalApp() {
         else setRegistryError(error.message);
       });
     return () => controller.abort();
-  }, [expectedPositionRevision, offset, refreshSequence, onRegistryConflict]);
+  }, [expectedPositionRevision, rejectedRevision, offset, refreshSequence, onRegistryConflict]);
 
   useEffect(() => {
     const controller = new AbortController();

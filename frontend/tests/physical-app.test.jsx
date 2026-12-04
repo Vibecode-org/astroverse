@@ -326,6 +326,48 @@ describe('physical experience',()=>{
     expect(mocks.scene.frame).toBe(current);
     expect(screen.getByText('ICRF XYZ, км: 4.000, 5.000, 6.000')).toBeTruthy();
   });
+  it('restores focus and positions when an unpinned refresh confirms a rejected revision', async () => {
+    const revision = 'original-registry';
+    const rows = registry.objects.map(row => ({...row, model_id:'de440'}));
+    const oldFrame = {registry_revision:revision, evaluated_at:'2026-11-06T00:00:00Z',
+      objects:[{id:'earth', position:[1, 2, 3]}]};
+    const reply = data => ({ok:true, json:async () => data});
+    const registryResponse = objects => reply({version:'sources/1', profile:'physical-registry', revision, objects});
+    let activeRevision = revision;
+    let resolveRefresh;
+    mocks.positions = {frame:oldFrame, error:null};
+    vi.stubGlobal('fetch', vi.fn(async path => {
+      if (path === '/api/health') return reply({objects:3471});
+      const {searchParams} = new URL(path, 'http://localhost');
+      const pinned = searchParams.get('revision');
+      if (pinned && pinned !== activeRevision) return {ok:false, status:409};
+      if (!pinned && activeRevision !== revision) return new Promise(resolve => { resolveRefresh = resolve; });
+      const ids = searchParams.getAll('id');
+      return registryResponse(ids.length ? rows.filter(row => ids.includes(row.id)) : rows);
+    }));
+
+    const view = render(<PhysicalApp />);
+    const sunButton = await screen.findByRole('button', {name:/^Солнце/});
+    activeRevision = 'replacement-registry';
+    fireEvent.click(sunButton);
+    await waitFor(() => expect(resolveRefresh).toBeTypeOf('function'));
+    expect(mocks.scene.frame).toBeNull();
+
+    mocks.positions = {frame:null, error:null};
+    view.rerender(<PhysicalApp />);
+    activeRevision = revision;
+    await act(async () => resolveRefresh(registryResponse(rows)));
+    fireEvent.click(screen.getByRole('button', {name:/^Луна/}));
+    expect(mocks.scene.centerId).toBe('moon');
+    expect(mocks.scene.frame).toBeNull();
+
+    const currentFrame = {...oldFrame, objects:[{id:'moon', position:[4, 5, 6]}]};
+    mocks.positions = {frame:currentFrame, error:null};
+    view.rerender(<PhysicalApp />);
+    act(() => mocks.scene.onPresented(currentFrame));
+    expect(mocks.scene.frame).toBe(currentFrame);
+    expect(screen.getByText('ICRF XYZ, км: 4.000, 5.000, 6.000')).toBeTruthy();
+  });
   it('finds unloaded cards through sectors, keeps them unknown and cancels old selections',async()=>{
     render(<PhysicalApp/>);
     fireEvent.change(screen.getByLabelText('Поиск по всему каталогу'),{target:{value:'remote'}});
