@@ -1,217 +1,121 @@
+"""Build a catalog from an independent snapshot and optional live NASA sources.
+
+Orchestrates: config loading → seed loading → optional online fetch →
+optional Wikipedia enrichment → validation → atomic write.
+"""
+
+import argparse
+import copy
 import json
-import urllib.request
-import urllib.parse
-import http.client
+import logging
 from pathlib import Path
 
+# Direct script invocation has data/ rather than the project root on sys.path.
+if __package__ in (None, ""):
+    import sys
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+from data.catalog import (
+    catalog_path, load_catalog, validate_catalog, write_catalog,
+    write_binary_catalog, write_binary_catalog_v2,
+)
+from data.enrichment import enrich_wikipedia
+from data.normalizers import positive_limit, identity_index, SourceError
+from data.sources import JsonClient, fetch_exoplanets, fetch_small_bodies
+
 DATA_DIR = Path(__file__).resolve().parent
-OUTPUT_FILE = DATA_DIR / "objects.json"
+DEFAULT_CONFIG = DATA_DIR / "catalog_config.json"
+LOG = logging.getLogger(__name__)
 
-# ==============================================================================
-# БАЗА МИФОЛОГИИ, ИСТОРИИ И КУЛЬТУРНОГО НАСЛЕДИЯ
-# ==============================================================================
-LORE_DATABASE = {
-    # Солнечная система
-    "sun": {
-        "mythology": "В древнегреческой мифологии — Гелиос, ежедневно проносящийся по небу на золотой колеснице, запряженной четверкой огнедышащих коней. В Египте — верховный бог Ра, в славянском пантеоне — Ярило и Даждьбог.",
-        "history": "Аристарх Самосский в III веке до н.э. первым предложил гелиоцентрическую модель. В 1610 году Галилео Галилей открыл солнечные пятна, доказав несовершенство 'небесной тверди'."
-    },
-    "mercury": {
-        "mythology": "Назван в честь римского быстроногого бога торговли и вестника богов (в Греции — Гермес) из-за самого стремительного движения по ночному небу среди всех планет.",
-        "history": "Аномальная прецессия перигелия Меркурия не укладывалась в законы Ньютона и стала первым триумфальным доказательством Общей теории относительности Эйнштейна в 1915 году."
-    },
-    "venus": {
-        "mythology": "Римская богиня любви, красоты и страсти (Афродита). Древние греки считали её двумя разными светилами: Фосфор (Утренняя звезда) и Геспер (Вечерняя звезда), пока Пифагор не доказал их идентичность.",
-        "history": "В 1761 году Михаил Ломоносов при наблюдении прохождения Венеры по диску Солнца открыл наличие у неё плотной атмосферы («световой ободок Ломоносова»)."
-    },
-    "earth": {
-        "mythology": "Гея в греческой мифологии — первозданная богиня Земли, мать Неба (Урана) и Моря (Понта), породившая всё живое.",
-        "history": "В 1968 году экипаж «Аполлона-8» сделал снимок 'Earthrise' (Восход Земли над Луной), который кардинально изменил самосознание человечества и положил начало глобальному экологическому движению."
-    },
-    "moon": {
-        "mythology": "Селена в Греции, Диана у римлян, Чанъэ в Китае. Олицетворение ночной тишины, женского начала, мистицизма и покровительница лунных календарей древности.",
-        "history": "20 июля 1969 года Нил Армстронг и Базз Олдрин стали первыми людьми, ступившими на другое небесное тело: 'Это один маленький шаг для человека, но гигантский скачок для всего человечества'."
-    },
-    "mars": {
-        "mythology": "Римский бог войны (Арес). Кроваво-красный оттенок планеты ассоциировался у древних цивилизаций с кровью и битвами. Его спутники названы Фобос («Страх») и Деймос («Ужас») — кони колесницы бога войны.",
-        "history": "В 1877 году Джованни Скиапарелли объявил об открытии 'марсианских каналов', что вызвало полувековой бум веры в разумную марсианскую цивилизацию (от Персиваля Лоуэлла до «Войны миров» Герберта Уэллса)."
-    },
-    "jupiter": {
-        "mythology": "Верховный бог римского пантеона, владыка неба, громовержец (в Греции — Зевс). Четыре крупнейших спутника (Ио, Европа, Ганимед, Каллисто) названы именами возлюбленных Зевса.",
-        "history": "Открытие Галилеем четырех спутников Юпитера в 1610 году сокрушило геоцентрическую модель Птолемея: впервые было доказано, что не все небесные тела вращаются вокруг Земли."
-    },
-    "saturn": {
-        "mythology": "Кронос (Сатурн) — титан времени, отец Зевса/Юпитера. Символизировал неумолимый ход времени, земледелие и золотой век в мифологии.",
-        "history": "В 1655 году Христиан Гюйгенс первым разгадал загадку Сатурна, поняв, что загадочные 'ушки', виденные Галилеем, являются тонким плоским кольцом, нигде не касающимся планеты."
-    },
-    "pluto": {
-        "mythology": "Владыка подземного царства мертвых (Аид). Имя предложила 11-летняя британская школьница Венеция Берни, посчитав, что темный далекий мир заслуживает имени бога преисподней.",
-        "history": "Открыт в 1930 году Клайдом Томбо. Часть праха астронома находится на борту космического аппарата New Horizons, пронесшегося мимо Плутона в 2015 году."
-    },
-    "ceres": {
-        "mythology": "Церера (Деметра) — римская богиня плодородия, урожая и материнской любви. От её имени происходит английское слово 'cereal' (злаки).",
-        "history": "Открыта Джузеппе Пиацци в новогоднюю ночь 1801 года. Первоначально считалась недостающей планетой между Марсом и Юпитером согласно правилу Тициуса-Боде."
-    },
-    "sedna": {
-        "mythology": "Названа в честь эскимосской богини Седны — владычицы морских глубин и создательницы арктических тюленей и китов, обитающей на дне холодного океана.",
-        "history": "Ее открытие в 2003 году поставило перед астрономами загадку: орбита Седны настолько вытянута (перигелий 76 а.е., афелий 937 а.е.), что её существование может объясняться только гравитацией гипотетической Девятой планеты."
-    },
-    "apophis": {
-        "mythology": "Апоп (Апофис) — древнеегипетский змей хаоса и тьмы, извечный враг бога солнца Ра, пытающийся поглотить солнечную ладью во время её ночного плавания.",
-        "history": "После открытия в 2004 году имел рекордный 4-й уровень по Туринской шкале опасности столкновения. В апреле 2029 года пролетит всего в 31 000 км от Земли (ближе орбит геостационарных спутников связи!)."
-    },
-    "psyche": {
-        "mythology": "Психея — олицетворение человеческой души и дыхания в греческой мифологии, возлюбленная Эрота (Купидона), преодолевшая тяжелейшие испытания ради вечной любви.",
-        "history": "Уникальный металлический астероид (90% железа и никеля). Стоимость содержащихся в нем металлов оценивается в $10 000 квадриллионов. В 2023 году к нему запущен зонд NASA Psyche."
-    },
 
-    # Звёзды
-    "sirius": {
-        "mythology": "«Собачья звезда» (созвездие Большого Пса). В Древнем Египте называлась Сотис: утренний восход Сириуса знаменовал разлив Нила и начало нового года. В Греции от его имени произошло слово 'каникулы' (caniculares — собачьи дни зноя).",
-        "history": "В 1844 году Фридрих Бессель по волнообразному движению Сириуса вычислил наличие невидимого массивного спутника. Сириус B стал первым открытым белым карликом в истории."
-    },
-    "betelgeuse": {
-        "mythology": "Название восходит к арабскому 'Ибт аль-Джауза' (إبط الجوزاء) — «Рука/подмышка Центрального Великана» (Ориона). В арабской астрономии Орион представлялся могучей женщиной-воительницей.",
-        "history": "В конце 2019 года звезда внезапно потускнела более чем в 2.5 раза. Мир замер в ожидании сверхновой, однако телескоп «Хаббл» показал, что гигант выбросил облако плазмы, временно затенившее звезду пылью."
-    },
-    "arcturus": {
-        "mythology": "От греческого 'Арктофилакс' — «Страж Медведицы» (созвездие Волопаса). Считалось, что великан вечно следует за Большой Медведицей по кругу небесного полюса, охраняя её.",
-        "history": "В 1933 году свет от Арктура (считалось, что он летел ровно 40 лет с предыдущей ярмарки 1893 года) сфокусировали через телескопы на фотоэлементы, чтобы торжественно включить иллюминацию Всемирной выставки в Чикаго."
-    },
-    "rigel": {
-        "mythology": "От арабского 'Риджль аль-Джауза' (رجل الجوزاء) — «Левая нога Великана». Ослепительный голубой сверхгигант, сияющий как 120 000 наших Солнц.",
-        "history": "Освещает знаменитую туманность «Голова Ведьмы» (IC 2118), придавая ей зловещий призрачно-голубой свет за счет рассеяния коротковолновых фотонов."
-    },
-    "aldebaran": {
-        "mythology": "От арабского 'Аль-Дабаран' (الدبران) — «Последователь», поскольку на ночном небе эта яркая звезда неотступно следует за звездным скоплением Плеяд.",
-        "history": "Глаз Тельца. В 1972 году космический аппарат Pioneer 10 отправился в межзвездный полет с золотой пластинкой человечества по направлению к Альдебарану (долетит через 2 млн лет)."
-    },
-    "polaris": {
-        "mythology": "В славянской культуре — Прикол-звезда (золотой кол, вокруг которого на привязи ходят кони-созвездия). У викингов — путеводный гвоздь бога Тора.",
-        "history": "Главный ориентир мореплавателей северного полушария. Является пульсирующей переменной звездой (цефеидой), по колебаниям яркости которой астрономы калибруют космическую шкалу расстояний."
-    }
-}
+def load_config(path: Path) -> dict:
+    with path.open(encoding="utf-8") as stream:
+        config = json.load(stream)
+    http = config["http"]
+    if not isinstance(http["retries"], int) or isinstance(http["retries"], bool) or http["retries"] < 0:
+        raise ValueError("http.retries must be a nonnegative integer")
+    positive_limit(http["timeout_seconds"])
+    for name in ("exoplanets", "asteroids", "comets"):
+        positive_limit(config["sources"][name]["limit"])
+    return config
 
-# ==============================================================================
-# ФУНКЦИЯ ЗАПРОСА РУССКОЙ ВИКИПЕДИИ (WIKIPEDIA API)
-# ==============================================================================
-def fetch_wikipedia_summary(title):
-    """Запрашивает официальный REST API Википедии для получения красивого очерка"""
-    encoded_title = urllib.parse.quote(title)
-    url = f"https://ru.wikipedia.org/api/rest_v1/page/summary/{encoded_title}"
-    req = urllib.request.Request(url, headers={'User-Agent': 'AstroverseApp/2.0 (education space project)'})
+
+def build_enriched_catalog(
+    config_path: Path = DEFAULT_CONFIG,
+    output: Path = None,
+    *,
+    offline: bool = False,
+    wikipedia: bool = False,
+    limits: dict = None,
+    client: JsonClient = None,
+) -> list:
+    config_path = Path(config_path).resolve()
+    config = load_config(config_path)
+    seed_path = (config_path.parent / config["seed"]).resolve()
+    output = Path(output) if output is not None else catalog_path()
+    if output.resolve() in (seed_path, config_path):
+        raise ValueError("Output must not overwrite the input snapshot or configuration")
+    if offline and wikipedia:
+        raise ValueError("--offline cannot be combined with --wikipedia")
+
+    seed = load_catalog(seed_path)
+    items = copy.deepcopy(seed)
+
+    if not offline:
+        client = client or JsonClient(config["http"])
+        identities = identity_index(seed)
+        limits = limits or {}
+        imported = []
+        for source in ("exoplanets", "asteroids", "comets"):
+            limit = positive_limit(limits.get(source, config["sources"][source]["limit"]))
+            LOG.info("Loading %s (limit %s)", source, limit)
+            if source == "exoplanets":
+                imported.extend(fetch_exoplanets(client, config, identities, limit))
+            else:
+                imported.extend(fetch_small_bodies(
+                    client, config, identities,
+                    "asteroid" if source == "asteroids" else "comet", limit
+                ))
+        # Replace NASA/JPL-sourced objects with fresh data
+        items = [item for item in items if not (
+            (item.get("source") == "NASA Exoplanet Archive" and item["kind"] in {"star", "exoplanet"})
+            or item["kind"] in {"asteroid", "comet"}
+        )]
+        items.extend(imported)
+        if wikipedia:
+            enrich_wikipedia(items, client, config)
+
+    validate_catalog(items)
+    write_catalog(output, items)
     try:
-        with urllib.request.urlopen(req, timeout=4) as resp:
-            data = json.loads(resp.read().decode('utf-8'))
-            extract = data.get('extract')
-            if extract and len(extract) > 80:
-                return extract
-    except Exception:
-        pass
-    return None
+        write_binary_catalog(output.with_suffix(".bin"), items)
+        write_binary_catalog_v2(output.with_suffix(".v2.bin"), items)
+    except Exception as exc:
+        LOG.warning("Binary catalog write failed: %s", exc)
+    LOG.info("Saved %s objects to %s (%s)", len(items), output, "offline snapshot" if offline else "NASA refreshed")
+    return items
 
-# ==============================================================================
-# ИНТЕЛЛЕКТУАЛЬНЫЙ ГЕНЕРАТОР ЭКЗОПЛАНЕТ (SCI-FI И ФИЗИЧЕСКИЕ АНОМАЛИИ)
-# ==============================================================================
-def synthesize_exoplanet_lore(pl_name, host, eqt, rade, masse, period):
-    """Генерирует захватывающее описание климата и феноменов экзопланеты"""
-    stories = []
 
-    # Режимы климата
-    if eqt > 1500:
-        stories.append(f"Атмосферный ад: температура на освещенной стороне превышает {eqt} K. Здесь испаряются металлы и базальтовые породы, образуя облака из газообразного железа, выпадающие металлическими дождями на ночной стороне.")
-    elif eqt > 600:
-        stories.append(f"Раскаленный мир-пустыня: планета находится в зоне жесткой радиации своего светила. Атмосфера сдувается звёздным ветром, образуя за планетой кометный газовый хвост длиной в миллионы километров.")
-    elif 210 <= eqt <= 320:
-        stories.append(f"Зона потенциальной жизни: планета получает оптимальное количество тепла, допуская существование жидких океанов и умеренной гидросферы. При наличии защитной атмосферы мир может являться обитаемым кандидатом.")
-    else:
-        stories.append(f"Криогенный ледяной гигант: на планете царит вечный холод ({eqt} K). Океаны из метана и аммиака скованы многокилометровой корой азотного и водяного льда.")
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--config", type=Path, default=DEFAULT_CONFIG)
+    parser.add_argument("--output", type=Path, help="Defaults to ASTROVERSE_CATALOG_PATH or data/objects.json")
+    parser.add_argument("--offline", action="store_true", help="Rebuild only from the independent input snapshot")
+    parser.add_argument("--wikipedia", action="store_true", help="Refresh descriptions with explicit wikipedia_title")
+    for source in ("exoplanets", "asteroids", "comets"):
+        parser.add_argument(f"--{source}-limit", type=int)
+    args = parser.parse_args()
+    logging.basicConfig(level=logging.INFO, format="%(levelname)s: %(message)s")
+    limits = {
+        source: getattr(args, f"{source}_limit")
+        for source in ("exoplanets", "asteroids", "comets")
+        if getattr(args, f"{source}_limit") is not None
+    }
+    try:
+        build_enriched_catalog(args.config, args.output, offline=args.offline, wikipedia=args.wikipedia, limits=limits)
+    except (SourceError, ValueError, OSError, KeyError, TypeError, OverflowError) as exc:
+        parser.exit(1, f"Catalog build failed; output was not replaced: {exc}\n")
 
-    # Резонансы и гравитация
-    if period and period < 5.0:
-        stories.append("Планета находится в состоянии спин-орбитального приливного захвата: она всегда обращена к своей звезде одной стороной. Одно полушарие погружено в вечный день, другое — в вечную ледяную тьму, а умеренный климат возможен лишь в узкой сумеречной зоне терминатора.")
-
-    if masse and rade and (masse / (rade**2)) > 2.5:
-        stories.append(f"Колоссальная гравитация: сила тяжести здесь в {round(masse/(rade**2), 1)} раз выше земной. Атмосфера сплюснута в плотный сверхкритический слой, а рельеф представляет собой абсолютно плоские базальтовые равнины без высоких гор.")
-
-    return " ".join(stories)
-
-# ==============================================================================
-# ПАРСИНГ NASA И СБОРКА КАТАЛОГА
-# ==============================================================================
-def build_enriched_catalog():
-    print("🚀 СТАРТ СБОРКИ ЭНЦИКЛОПЕДИИ (МИФОЛОГИЯ + ВИКИПЕДИЯ + NASA API)...")
-    catalog = []
-
-    # 1. Солнечная система
-    with open(DATA_DIR / "objects.json", "r", encoding="utf-8") as f:
-        old_data = json.load(f)
-
-    solar_base = [x for x in old_data if x.get("scale") == "solar" or x.get("kind") == "black_hole"]
-
-    print(f"📖 Обогащение описаний {len(solar_base)} тел Солнечной системы и чёрных дыр...")
-    for obj in solar_base:
-        oid = obj["id"]
-        # Добавляем мифологию и историю
-        if oid in LORE_DATABASE:
-            obj["mythology"] = LORE_DATABASE[oid].get("mythology")
-            obj["history"] = LORE_DATABASE[oid].get("history")
-            # Если есть в Википедии — добавляем расширенную статью
-            wiki_text = fetch_wikipedia_summary(obj["name"])
-            if wiki_text:
-                obj["description"] = f"{wiki_text}\n\n🏛️ Мифология: {obj['mythology']}\n\n📜 История: {obj['history']}"
-
-        catalog.append(obj)
-
-    # 2. Астероиды и кометы NASA JPL
-    print("☄️ Обогащение астероидов NASA JPL...")
-    asteroids = [x for x in old_data if x.get("kind") in ["asteroid", "comet"]]
-    for ast in asteroids:
-        aid = ast["id"].split("_")[-1] # ищем имя астероида (например, vesta)
-        if aid in LORE_DATABASE:
-            ast["mythology"] = LORE_DATABASE[aid].get("mythology")
-            ast["history"] = LORE_DATABASE[aid].get("history")
-            ast["description"] += f"\n\n🏛️ Мифологическое имя: {ast['mythology']}"
-        catalog.append(ast)
-
-    # 3. Экзопланеты NASA
-    print("🔭 Синтез уникальных историй для сотен экзопланет NASA...")
-    exoplanets = [x for x in old_data if x.get("kind") == "exoplanet"]
-    for exo in exoplanets:
-        eqt = exo.get("temperature_k") or 300
-        rade = exo.get("radius_earth") or 1.5
-        masse = exo.get("mass_earth") or 3.0
-        period = exo.get("period_days") or 10.0
-
-        lore_story = synthesize_exoplanet_lore(exo["name"], exo.get("parent", "Star"), eqt, rade, masse, period)
-        exo["description"] = f"{exo.get('description', '')}\n\n🪐 Условия и феномены мира:\n{lore_story}"
-        exo["facts"].append("Особенности климата рассчитаны по телеметрии NASA")
-        catalog.append(exo)
-
-    # 4. Звезды и Мессье
-    print("✨ Добавление звезд и каталога глубокого космоса...")
-    stars_and_deep = [x for x in old_data if x.get("kind") in ["star", "cluster", "nebula", "galaxy"] and x["id"] != "sun"]
-    for s in stars_and_deep:
-        sid = s["id"]
-        if sid in LORE_DATABASE:
-            s["mythology"] = LORE_DATABASE[sid].get("mythology")
-            s["history"] = LORE_DATABASE[sid].get("history")
-            s["description"] += f"\n\n🏛️ Мифология и происхождение: {s['mythology']}\n\n📜 В истории: {s['history']}"
-        catalog.append(s)
-
-    # Удаляем дубликаты по id
-    unique_catalog = []
-    seen = set()
-    for item in catalog:
-        if item["id"] not in seen:
-            seen.add(item["id"])
-            unique_catalog.append(item)
-
-    with open(OUTPUT_FILE, "w", encoding="utf-8") as f:
-        json.dump(unique_catalog, f, ensure_ascii=False, indent=2)
-
-    print(f"\n🎉 ГОТОВО! Собрано {len(unique_catalog)} тел с мифологией, историей и статьями!")
-    print(f"📁 База сохранена в: {OUTPUT_FILE}")
 
 if __name__ == "__main__":
-    build_enriched_catalog()
+    main()

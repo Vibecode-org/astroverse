@@ -1,0 +1,269 @@
+{
+  "oracle": "CSPICE spkgeo, geometric, J2000, SSB; pinned DE440s + same Horizons kernel",
+  "spiceypy": "8.4.0",
+  "cspice": "CSPICE_N0067",
+  "tolerance_km": 1e-06,
+  "absolute_uncertainty": null,
+  "assets": {
+    "pilot-ceres.bsp": {
+      "body": "ceres",
+      "target": 20000001,
+      "sha256": "e299871838eb5d3c5f50fc5a1e7e510ba4fcd87411b0c552fba71c3fe854beff",
+      "solution": "Horizons_SPK:JPL#48",
+      "tested_tdb_interval": [
+        2451544.5,
+        2462502.5
+      ],
+      "native_tdb_interval": [
+        2451544.5,
+        2462502.5
+      ],
+      "descriptor_seams": [
+        2451710.6047944445,
+        2458849.5
+      ],
+      "descriptor_seam_step_km": [
+        0.001525447487023061,
+        0.0013667682323763146
+      ],
+      "vectors": 7386,
+      "max_error_km": 6.664001874625056e-08,
+      "envelope_pass": true,
+      "http": {
+        "active_resource_sha256": "f52f9d10da4dd453d811c43c89d1fe0acdaeea41012b63c6c297542c8134a227",
+        "tested": false
+      }
+    },
+    "pilot-pallas.bsp": {
+      "body": "pallas",
+      "target": 20000002,
+      "sha256": "8cfbda41ef860d865d161f822901db9aab605290e61bfff764003d6618510792",
+      "solution": "Horizons_SPK:JPL#74",
+      "tested_tdb_interval": [
+        2451544.5,
+        2462502.5
+      ],
+      "native_tdb_interval": [
+        2451544.5,
+        2462502.5
+      ],
+      "descriptor_seams": [
+        2457870.5
+      ],
+      "descriptor_seam_step_km": [
+        0.0013396951913483553
+      ],
+      "vectors": 7338,
+      "max_error_km": 6.664001874625056e-08,
+      "envelope_pass": true,
+      "http": {
+        "raw_tdb_http_vectors": 7,
+        "max_tdb_http_error_km": 7.450580596923828e-09,
+        "utc_boundary_requests": 4,
+        "unsupported_tdb_requests": 2,
+        "spatial_boundary_cases": 14,
+        "true_membership_forward_and_back": [
+          false,
+          true,
+          true,
+          true,
+          false,
+          false,
+          true,
+          true,
+          true,
+          false
+        ],
+        "candidate_membership_forward_and_back": [
+          false,
+          true,
+          true,
+          true,
+          false,
+          false,
+          true,
+          true,
+          true,
+          false
+        ],
+        "registry_revision": "56335f1cd1e6c319b62bbe5dabb39fb6fbec4ee7ec6b991f03ffc0e4e93e1493"
+      }
+    },
+    "pilot-vesta.bsp": {
+      "body": "vesta",
+      "target": 20000004,
+      "sha256": "ef712f8aa32d98013247425cddc3ac43c1fc61e5862d8b21720e8d6ead47ff77",
+      "solution": "Horizons_SPK:JPL#36",
+      "tested_tdb_interval": [
+        2451544.5,
+        2462502.5
+      ],
+      "native_tdb_interval": [
+        2451544.5,
+        2462502.5
+      ],
+      "descriptor_seams": [
+        2452180.255723101,
+        2458849.5
+      ],
+      "descriptor_seam_step_km": [
+        0.0014361288004123918,
+        0.0014344748975095628
+      ],
+      "vectors": 7488,
+      "max_error_km": 6.664001874625056e-08,
+      "envelope_pass": true,
+      "http": {
+        "raw_tdb_http_vectors": 10,
+        "max_tdb_http_error_km": 1.4901161193847656e-08,
+        "utc_boundary_requests": 4,
+        "unsupported_tdb_requests": 2,
+        "spatial_boundary_cases": 14,
+        "true_membership_forward_and_back": [
+          false,
+          true,
+          true,
+          true,
+          false,
+          false,
+          true,
+          true,
+          true,
+          false
+        ],
+        "candidate_membership_forward_and_back": [
+          false,
+          true,
+          true,
+          true,
+          false,
+          false,
+          true,
+          true,
+          true,
+          false
+        ],
+        "registry_revision": "56335f1cd1e6c319b62bbe5dabb39fb6fbec4ee7ec6b991f03ffc0e4e93e1493"
+      }
+    },
+    "pilot-hygiea.bsp": {
+      "body": "hygiea",
+      "target": 20000010,
+      "sha256": "ffd6fadb82eb68bab88cbf489923c8a9a63f378db0bc95d3bb47b9abc21d9a88",
+      "solution": "Horizons_SPK:JPL#129",
+      "tested_tdb_interval": [
+        2451544.5,
+        2462502.5
+      ],
+      "native_tdb_interval": [
+        2451544.5,
+        2462502.5
+      ],
+      "descriptor_seams": [
+        2458286.5
+      ],
+      "descriptor_seam_step_km": [
+        0.0013205884588951
+      ],
+      "vectors": 7344,
+      "max_error_km": 8.429369702178807e-08,
+      "envelope_pass": true,
+      "http": {
+        "raw_tdb_http_vectors": 7,
+        "max_tdb_http_error_km": 0.0,
+        "utc_boundary_requests": 4,
+        "unsupported_tdb_requests": 2,
+        "spatial_boundary_cases": 14,
+        "true_membership_forward_and_back": [
+          false,
+          true,
+          true,
+          true,
+          false,
+          false,
+          true,
+          true,
+          true,
+          false
+        ],
+        "candidate_membership_forward_and_back": [
+          false,
+          true,
+          true,
+          true,
+          false,
+          false,
+          true,
+          true,
+          true,
+          false
+        ],
+        "registry_revision": "56335f1cd1e6c319b62bbe5dabb39fb6fbec4ee7ec6b991f03ffc0e4e93e1493"
+      }
+    },
+    "pilot-ceres-update.bsp": {
+      "body": "ceres",
+      "target": 20000001,
+      "sha256": "f52f9d10da4dd453d811c43c89d1fe0acdaeea41012b63c6c297542c8134a227",
+      "solution": "Horizons_SPK:JPL#48",
+      "tested_tdb_interval": [
+        2451544.5,
+        2462502.5
+      ],
+      "native_tdb_interval": [
+        2451179.5,
+        2463232.5
+      ],
+      "descriptor_seams": [
+        2451710.6047944445,
+        2458849.5
+      ],
+      "descriptor_seam_step_km": [
+        0.001525447487023061,
+        0.0013667682323763146
+      ],
+      "vectors": 7386,
+      "max_error_km": 6.664001874625056e-08,
+      "envelope_pass": true,
+      "http": {
+        "raw_tdb_http_vectors": 10,
+        "max_tdb_http_error_km": 5.96119202889698e-08,
+        "utc_boundary_requests": 4,
+        "unsupported_tdb_requests": 2,
+        "spatial_boundary_cases": 14,
+        "true_membership_forward_and_back": [
+          false,
+          true,
+          true,
+          true,
+          false,
+          false,
+          true,
+          true,
+          true,
+          false
+        ],
+        "candidate_membership_forward_and_back": [
+          false,
+          true,
+          true,
+          true,
+          false,
+          false,
+          true,
+          true,
+          true,
+          false
+        ],
+        "registry_revision": "56335f1cd1e6c319b62bbe5dabb39fb6fbec4ee7ec6b991f03ffc0e4e93e1493"
+      }
+    }
+  },
+  "de440s_sha256": "c1c7feeab882263fc493a9d5a5b2ddd71b54826cdf65d8d17a76126b260a49f2",
+  "baseline_http": {
+    "horizons_vectors": 100,
+    "max_difference_km": 0.0024205376951503136,
+    "tolerance_km": 1.0,
+    "null_coverage_checks": 6
+  }
+}

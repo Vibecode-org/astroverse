@@ -2,16 +2,18 @@ FROM node:22-alpine AS build
 
 WORKDIR /app
 
-COPY package.json ./
-RUN npm install
+COPY package.json package-lock.json ./
+# Lockfile is committed: reproducible builds, no silent dependency drift.
+RUN npm ci --legacy-peer-deps --no-audit
 
 COPY . .
-ENV VITE_API_URL=/api
+
 RUN npm run build
 
-FROM nginx:1.27-alpine
+FROM nginxinc/nginx-unprivileged:1.27-alpine
 
 COPY nginx.conf /etc/nginx/conf.d/default.conf
+COPY --chmod=755 texture-origin.sh /docker-entrypoint.d/25-astroverse-textures.sh
 COPY --from=build /app/dist /usr/share/nginx/html
 
-EXPOSE 80
+EXPOSE 8080

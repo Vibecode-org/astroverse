@@ -1,0 +1,109 @@
+{
+  "format": "astroverse-physical-import/1",
+  "source": {
+    "checked_at": "2026-11-26",
+    "inventory_url": "https://ssd-api.jpl.nasa.gov/doc/horizons.html",
+    "selection": "A replacement Ceres resource fetched for an expanded source interval. The authoritative upstream orbit solution remains JPL#48.",
+    "gaps": []
+  },
+  "records": [
+    {
+      "body": {
+        "id": "ceres",
+        "name": "Церера",
+        "kind": "dwarf_planet",
+        "color": "#b0aaa2",
+        "target": 20000001,
+        "identity_type": "body_center",
+        "parent_id": "sun",
+        "model_id": "jpl-horizons-ceres",
+        "chain": [
+          [
+            0,
+            10
+          ],
+          [
+            10,
+            20000001
+          ]
+        ],
+        "aliases": [
+          "Ceres",
+          "1 Ceres",
+          "(1) Ceres",
+          "1_ceres",
+          "A801 AA"
+        ],
+        "identifiers": {
+          "NAIF": "20000001",
+          "MPC": "1"
+        },
+        "card_id": "ceres"
+      },
+      "model": {
+        "id": "jpl-horizons-ceres",
+        "provider": "NASA/JPL",
+        "model": "Horizons JPL#48, heliocentric SPK type 21 + DE440s Sun",
+        "provider_revision": "Horizons_SPK:JPL#48",
+        "revision": "horizons-spk21-de440s-f52f9d10da4dd453",
+        "solver": "jpl-spk-chain",
+        "source": "NASA/JPL Horizons SPK JPL#48",
+        "source_url": "https://ssd.jpl.nasa.gov/api/horizons.api?format=json&COMMAND=%271%3B%27&EPHEM_TYPE=SPK&START_TIME=%271999-01-01%27&STOP_TIME=%272032-01-01%27&OBJ_DATA=NO",
+        "asset": "pilot-ceres-update.bsp",
+        "sha256": "f52f9d10da4dd453d811c43c89d1fe0acdaeea41012b63c6c297542c8134a227",
+        "axes": "right-handed equatorial XYZ, NAIF frame 1 (J2000/ICRF)",
+        "reference_system": "ICRF",
+        "origin": "solar_system_barycenter",
+        "unit": "km",
+        "identity_namespace": "NAIF",
+        "time_scale": "TDB",
+        "utc_interval": [
+          "2000-01-01T00:00:00+00:00",
+          "2027-06-28T00:00:00+00:00"
+        ],
+        "tdb_jd_interval": [
+          2451544.5,
+          2462502.5
+        ],
+        "interval_end": "exclusive",
+        "source_epoch": null,
+        "source_epoch_status": "time-dependent ephemeris, not a catalog epoch",
+        "accuracy": null,
+        "accuracy_status": "absolute trajectory uncertainty is not included in the kernel",
+        "chain_assets": [
+          "jpl-de440s",
+          null
+        ]
+      },
+      "coverage": [
+        [
+          2451544.5,
+          2462502.5
+        ]
+      ],
+      "visual": {
+        "id": "ceres",
+        "target": 20000001,
+        "shape": null,
+        "size": {
+          "mean_radius_km": 469.7,
+          "source_id": "horizons-ceres-physical-expanded"
+        },
+        "orientation": null,
+        "surface": null,
+        "photometry": null
+      }
+    }
+  ],
+  "visual_sources": [
+    {
+      "id": "horizons-ceres-physical-expanded",
+      "title": "NASA/JPL Horizons (1) Ceres physical parameters",
+      "url": "https://ssd.jpl.nasa.gov/api/horizons.api?format=json&COMMAND=%271%3B%27&EPHEM_TYPE=SPK&START_TIME=%271999-01-01%27&STOP_TIME=%272032-01-01%27&OBJ_DATA=NO",
+      "revision": "Horizons_SPK:JPL#48",
+      "sha256": "f52f9d10da4dd453d811c43c89d1fe0acdaeea41012b63c6c297542c8134a227",
+      "notes": "RAD in km from the Horizons SPK source comments. Shape, orientation, surface and photometry are not specified here.",
+      "license": null
+    }
+  ]
+}

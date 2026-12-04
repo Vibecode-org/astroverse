@@ -4,4 +4,29 @@
 **/node_modules
 **/dist
 **/.DS_Store
+**/__pycache__
+**/*.py[cod]
 README.md
+# Legacy outputs are tooling artifacts, never runtime image inputs.
+data/objects.json
+# Бинарный и 100k-каталоги тоже генерируются локально: не раздуваем build context.
+data/objects.bin
+data/objects.v2.bin
+data/objects_100k.json
+# Generated sector indexes are built separately, not baked into the image.
+data/sectors*.sqlite
+data/*.runtime.sqlite
+data/*.runtime.sqlite.lock
+data/sectors*.sqlite.lock
+data/runtime/
+
+# Local notes/configuration and generated test output are not image inputs.
+.agent
+.env
+.env.textures
+**/coverage
+**/.pytest_cache
+docs
+
+# Versioned, verified delivery artifact is source-controlled; lock is local.
+data/bootstrap/*.lock
