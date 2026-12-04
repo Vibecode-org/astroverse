@@ -53,17 +53,24 @@ export default function PhysicalApp() {
   const [neighborhood, setNeighborhood] = useState(null);
   const solarOverview = isRealRegistry(profile);
   const anchor = overview && solarOverview ? 'sun' : centerId;
-  const { frame, error } = useVerifiedFrame(time.simDate, neighborhood, anchor, {continuous:!time.isPaused,
+  const { frame:receivedFrame, error } = useVerifiedFrame(time.simDate, neighborhood, anchor, {continuous:!time.isPaused,
     generation:timeGeneration, profile, presentedFrame, narrowOverview:overview && solarOverview});
+  const rejectedRevision = conflictRevision.current;
+  // A registry conflict invalidates the old positions, not navigation using
+  // the refreshed registry. The old anchor may no longer be able to yield a frame.
+  const frame = rejectedRevision != null && receivedFrame?.registry_revision === rejectedRevision ? null : receivedFrame;
   const displayFrame = solarOverview
     ? (frame === presentedFrame ? presentedFrame : null)
     : (frame?.objects?.length > 4096 ? presentedFrame : frame);
   const [lastRegistryRevision, setLastRegistryRevision] = useState(null);
   const positionRegistryRevision = frame?.registry_revision ?? lastRegistryRevision;
+  const expectedPositionRevision = positionRegistryRevision === rejectedRevision ? null : positionRegistryRevision;
   useEffect(() => {
     if (frame?.registry_revision) setLastRegistryRevision(frame.registry_revision);
   }, [frame?.registry_revision]);
   const registryRevision = page?.revision;
+  const currentRevision = (solarOverview ? expectedPositionRevision : null)
+    ?? (registryRevision === rejectedRevision ? null : registryRevision);
   const bodies = page?.rows ?? EMPTY_ROWS;
   const matchingSearch = search?.q === query.trim() && search.offset === searchOffset
     && search.revision === registryRevision ? search : null;
@@ -82,8 +89,7 @@ export default function PhysicalApp() {
   const metadataIds = useMemo(() => selectedRegistryId ? [...residentIds, selectedRegistryId] : residentIds,
     [residentIds, selectedRegistryId]);
   const { state:resident, error:visualsError } = useResidentRegistry(
-    solarOverview ? positionRegistryRevision ?? registryRevision : null, metadataIds, selectedRegistryId, onRegistryConflict);
-  const currentRevision = (solarOverview ? positionRegistryRevision : null) ?? registryRevision;
+    solarOverview ? currentRevision : null, metadataIds, selectedRegistryId, onRegistryConflict);
   const sceneBodies = useMemo(() => {
     const records = new Map([...known].filter(([,row]) => row.registryRevision === currentRevision));
     for (const [id,row] of resident.rows) records.set(id,row);
@@ -112,7 +118,7 @@ export default function PhysicalApp() {
   };
 
   useEffect(() => {
-    const expected = positionRegistryRevision === conflictRevision.current ? null : positionRegistryRevision;
+    const expected = expectedPositionRevision;
     const currentOffset = page && expected && page.revision !== expected ? 0 : offset;
     if (page && page.refreshSequence === refreshSequence && page.offset === currentOffset
         && (!expected || page.revision === expected)) return undefined;
@@ -136,7 +142,7 @@ export default function PhysicalApp() {
         else setRegistryError(error.message);
       });
     return () => controller.abort();
-  }, [positionRegistryRevision, offset, refreshSequence, onRegistryConflict]);
+  }, [expectedPositionRevision, offset, refreshSequence, onRegistryConflict]);
 
   useEffect(() => {
     const controller = new AbortController();

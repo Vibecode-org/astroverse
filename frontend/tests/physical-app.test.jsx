@@ -263,6 +263,69 @@ describe('physical experience',()=>{
     expect(mocks.scene.frame).toBe(mocks.positions.frame);
     expect(mocks.scene.bodyModels.size).toBe(0);
   });
+  it.each([
+    ['ceres', 'Церера', 'sun', 'Солнце'],
+    ['vesta', 'Веста', 'moon', 'Луна'],
+  ])('focuses %s replacement before a new frame without accepting a stale frame', async (disabledId, disabledName, nextId, nextName) => {
+    const initialRevision = 'initial-registry';
+    const newRevision = 'updated-registry';
+    const earth = {id:'earth', name:'Земля', kind:'planet', model_id:'planet'};
+    const previous = {id:disabledId, name:disabledName, kind:'asteroid', model_id:'asteroid'};
+    const next = {id:nextId, name:nextName, kind:nextId === 'sun' ? 'star' : 'moon', model_id:'planet'};
+    const mars = {id:'mars', name:'Марс', kind:'planet', model_id:'planet'};
+    const oldFrame = {registry_revision:initialRevision, evaluated_at:'2026-11-06T00:00:00Z',
+      objects:[{id:'earth', position:[1, 2, 3]}]};
+    let revision = initialRevision;
+    const response = data => ({ok:true, json:async()=>data});
+    mocks.positions = {frame:oldFrame, error:null};
+    vi.stubGlobal('fetch', vi.fn(async path => {
+      if (path === '/api/health') return response({objects:3471});
+      const params = new URL(path, 'http://localhost').searchParams;
+      if (params.has('revision') && params.get('revision') !== revision) return {ok:false, status:409};
+      const rows = revision === initialRevision ? [earth, previous, next]
+        : [earth, {...previous, model_id:null}, next, mars];
+      const ids = params.getAll('id');
+      const objects = ids.length ? rows.filter(row => ids.includes(row.id)) : rows;
+      return response({version:'sources/1', profile:'physical-registry', revision, objects});
+    }));
+
+    const view = render(<PhysicalApp />);
+    const previousButton = await screen.findByRole('button', {name:new RegExp('^'+disabledName)});
+    fireEvent.click(screen.getByRole('button', {name:new RegExp('^'+nextName)}));
+    expect(mocks.scene.centerId).toBe(nextId);
+
+    revision = newRevision;
+    fireEvent.click(previousButton);
+    expect(mocks.scene.centerId).toBe(disabledId);
+    await screen.findByRole('button', {name:/^Марс/});
+    mocks.positions = {frame:null, error:null};
+    view.rerender(<PhysicalApp />);
+    const focusVersion = mocks.scene.focusVersion;
+    fireEvent.click(screen.getByRole('button', {name:new RegExp('^'+disabledName)}));
+    expect(mocks.scene.focusVersion).toBe(focusVersion);
+    fireEvent.click(screen.getByRole('button', {name:new RegExp('^'+nextName)}));
+    expect(mocks.scene.centerId).toBe(nextId);
+    expect(mocks.scene.focusVersion).toBe(focusVersion + 1);
+    expect(mocks.scene.frame).toBeNull();
+
+    // A delayed frame for the rejected revision must not become visible again.
+    const delayed = {...oldFrame, objects:[{id:nextId, position:[99, 99, 99]}]};
+    mocks.positions = {frame:delayed, error:null};
+    view.rerender(<PhysicalApp />);
+    act(() => mocks.scene.onPresented(delayed));
+    expect(mocks.scene.frame).toBeNull();
+    expect(screen.queryByText(/ICRF XYZ, км:/)).toBeNull();
+    fireEvent.click(screen.getByRole('button', {name:/^Марс/}));
+    expect(mocks.scene.centerId).toBe('mars');
+
+    const current = {...oldFrame, registry_revision:newRevision,
+      objects:[{id:'mars', position:[4, 5, 6]}]};
+    mocks.positions = {frame:current, error:null};
+    view.rerender(<PhysicalApp />);
+    act(() => mocks.scene.onPresented(current));
+    expect(mocks.scene.frame).toBe(current);
+    expect(screen.getByText('ICRF XYZ, км: 4.000, 5.000, 6.000')).toBeTruthy();
+  });
   it('finds unloaded cards through sectors, keeps them unknown and cancels old selections',async()=>{
     render(<PhysicalApp/>);
     fireEvent.change(screen.getByLabelText('Поиск по всему каталогу'),{target:{value:'remote'}});
