@@ -12,12 +12,15 @@ import sqlite3
 from tempfile import NamedTemporaryFile, TemporaryDirectory
 
 from data.asset_paths import ASSET_ROOT
+from data.bootstrap_catalog import DEFAULT_RUNTIME_PATH, verify_bootstrap
 from data.ephemeris import contract
 from data.physical_hierarchy import REVISION as HIERARCHY_REVISION
 from data.physical_import import (SHA256, add_body, add_visual, add_visual_sources, digest, encoded,
-                                  envelope_records, insert_audit, load_import, model_resource, validate_coverage)
+                                  envelope_records, insert_audit, load_import, model_resource, validate_card_binding,
+                                  validate_card_ownership, validate_coverage)
 from data.physical_registry import DiskSourceRegistry, PROFILE, SCHEMA, SCHEMA_VERSION, connect_readonly, read_metadata
 from data.publication import RevisionConflict, fsync_directory, publication_lock
+from data.runtime_catalog import DiskCatalog
 from data.source_registry import MODEL, REGISTRY
 from data.spatial_temporal import SPATIAL_SCHEMA, insert_envelope
 
@@ -204,18 +207,29 @@ def ensure_publication(root=DEFAULT_ROOT, bootstrap=BOOTSTRAP_ROOT):
         return verify_publication(root)
 
 
-def _baseline_card_links():
+def _solar_card_crosswalk():
     descriptors = json.loads((ASSET_ROOT / 'data' / 'ephemeris' / 'solar-card-identities.json').read_text())
+    cards = {}
+    ids = set()
+    for oid, target, card_id in descriptors['cards']:
+        body = REGISTRY.object(oid)
+        if body is None or body['target'] != target or oid in ids or card_id in cards:
+            raise ValueError('invalid baseline catalog identity crosswalk')
+        cards[card_id] = (oid, target, body['kind'], body.get('parent_id'))
+        ids.add(oid)
+    return descriptors, cards
+
+
+def _baseline_card_links():
+    descriptors, cards = _solar_card_crosswalk()
     links = {}
     with connect_readonly(ASSET_ROOT / 'data' / 'bootstrap' / 'catalog.sqlite') as catalog:
-        for oid, target, card_id in descriptors['cards']:
-            body = REGISTRY.object(oid)
+        for card_id, (oid, _, kind, parent) in cards.items():
             record = catalog.execute('SELECT payload FROM objects WHERE id=?', (card_id,)).fetchone()
-            if body is None or body['target'] != target or record is None or oid in links:
+            if record is None:
                 raise ValueError('invalid baseline catalog identity crosswalk')
             card = json.loads(record[0])
-            if (card['kind'] != body['kind'] or card['scale'] != 'solar'
-                    or card.get('parent') != body.get('parent_id')):
+            if card['kind'] != kind or card['scale'] != 'solar' or card.get('parent') != parent:
                 raise ValueError('baseline catalog card has incompatible identity')
             links[oid] = {'card_id': card_id, 'aliases': sorted(set(filter(None, (card_id, card['name'], card.get('latin')))))}
     audit = {'checked_at': descriptors['checked_at'], 'inventory_url': descriptors['source_url'],
@@ -279,6 +293,18 @@ def _bootstrap_baseline(db, baseline_path):
     return days
 
 
+def _card_catalog_path():
+    mode = os.environ.get('ASTROVERSE_CATALOG_MODE', 'offline')
+    selected = os.environ.get('ASTROVERSE_SECTOR_PATH', '').strip()
+    if mode not in {'offline', 'published'} or (mode == 'published' and not selected):
+        raise ValueError('physical card validation requires an offline or explicitly selected catalog')
+    if selected:
+        return Path(selected)
+    if DEFAULT_RUNTIME_PATH.exists() or DEFAULT_RUNTIME_PATH.is_symlink():
+        return DEFAULT_RUNTIME_PATH
+    return ASSET_ROOT / 'data' / 'bootstrap' / 'catalog.sqlite'
+
+
 def _apply_import(db, import_path, candidate_dir):
     assets, manifest = load_import(import_path)
     audit = insert_audit(db, manifest['source'])
@@ -287,6 +313,7 @@ def _apply_import(db, import_path, candidate_dir):
     declared = {}
     changed_models = set()
     resources = {}
+    bindings = []
     for record in manifest['records']:
         if record.keys() - {'body', 'model', 'coverage', 'visual'} or not {'body', 'model', 'coverage'} <= record.keys():
             raise ValueError('invalid physical record')
@@ -318,6 +345,8 @@ def _apply_import(db, import_path, candidate_dir):
         oid, _ = add_body(db, body, coverage, audit, model)
         if oid in REGISTRY.targets:
             raise ValueError('cannot merge into a pinned baseline identity')
+        if body.get('card_id') is not None:
+            bindings.append((oid, body['card_id']))
         affected.add(oid)
         if 'visual' in record:
             visual = record['visual']
@@ -334,7 +363,7 @@ def _apply_import(db, import_path, candidate_dir):
                 impacted.add(mid)
         for mid in impacted:
             affected.update(row[0] for row in db.execute('SELECT id FROM source_bodies WHERE model_id=?', (mid,)))
-    return affected, resources
+    return affected, resources, bindings
 
 
 def _assert_parents(db, affected):
@@ -349,6 +378,19 @@ def _assert_parents(db, affected):
             if row is None:
                 raise ValueError('missing physical parent')
             child = row[0]
+
+
+def _assert_card_bindings(db, bindings):
+    if not bindings:
+        return
+    _, solar_cards = _solar_card_crosswalk()
+    bootstrap = ASSET_ROOT / 'data' / 'bootstrap' / 'catalog.sqlite'
+    verify_bootstrap(bootstrap, release=bootstrap.with_name('release.json'))
+    with DiskCatalog(_card_catalog_path()).snapshot() as catalog, connect_readonly(bootstrap) as reference:
+        catalog.db.setlimit(sqlite3.SQLITE_LIMIT_LENGTH, 256 * 1024)
+        for oid, card_id in bindings:
+            validate_card_binding(db, catalog, reference, solar_cards, oid, card_id)
+    validate_card_ownership(db, {card_id for _, card_id in bindings})
 
 
 def _update_envelopes(db, root, days, affected, staged_assets):
@@ -413,8 +455,10 @@ def publish(root=DEFAULT_ROOT, *, import_path=None, baseline=None, expected_revi
                     days = _bootstrap_baseline(db, baseline)
                 else:
                     days = read_metadata(db)['bucket_days']
-                affected, resources = _apply_import(db, import_path, Path(directory)) if import_path is not None else (set(), {})
+                affected, resources, bindings = (_apply_import(db, import_path, Path(directory))
+                                                  if import_path is not None else (set(), {}, []))
                 _assert_parents(db, affected)
+                _assert_card_bindings(db, bindings)
                 registry_revision = _registry_revision(db)
                 if active is not None and registry_revision == active['registry_revision']:
                     previous = _open(root, active)

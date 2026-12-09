@@ -53,7 +53,7 @@ export function useVerifiedFrame(simDate, neighborhood = null, anchor = 'earth',
     };
     load().catch(error => {
       if (!cancelled && error.name !== 'AbortError') setState({ requested: requestedMilliseconds, contextKey, neighborhoodKey, anchor,
-        frame:null, error:error.message, permanent:!!error.permanent });
+        frame:null, error:error.message, errorCode:error.code, permanent:!!error.permanent });
     });
     return () => { cancelled = true; controller.abort(); };
   }, [requestedMilliseconds, contextKey]);

@@ -1,22 +1,33 @@
-"""Compatibility Horizons day-start vectors and their existing cache policy.
+"""Compatibility Horizons day-start vectors with bounded background refresh.
 
 This render-coordinate endpoint remains separate from requested-time positions/1.
-Clock, transport, catalog targets and cache are injected by the application.
+The application supplies the clock, transport and catalog targets.
 """
 
+import asyncio
+from concurrent.futures import ThreadPoolExecutor
 import csv
+from dataclasses import dataclass
+from datetime import datetime
 import json
+import logging
 import math
+from threading import Lock
 import urllib.parse
 import urllib.request
 
 from data.runtime_catalog import DiskCatalog
 
 
-def fetch_jpl_vector(cmd: str, *, utcnow, urlopen):
+logger = logging.getLogger(__name__)
+HORIZONS_SOCKET_TIMEOUT = 10.0
+MAX_HORIZONS_RESPONSE_BYTES = 1024 * 1024
+
+
+def fetch_jpl_vector(cmd: str, *, at: datetime, urlopen):
     """Запрашивает у NASA JPL вектор (X, Y, Z) в а.е. относительно центра Солнца (@10)"""
     base_url = "https://ssd-api.jpl.nasa.gov/horizons.api"
-    now_str = utcnow().strftime("%Y-%m-%d")
+    now_str = at.strftime("%Y-%m-%d")
 
     params = {
         "format": "json",
@@ -37,8 +48,11 @@ def fetch_jpl_vector(cmd: str, *, utcnow, urlopen):
     url = f"{base_url}?{urllib.parse.urlencode(params)}"
     req = urllib.request.Request(url, headers={'User-Agent': 'Astroverse/1.0'})
 
-    with urlopen(req, timeout=10) as resp:
-        res = json.loads(resp.read().decode('utf-8'))
+    with urlopen(req, timeout=HORIZONS_SOCKET_TIMEOUT) as resp:
+        body = resp.read(MAX_HORIZONS_RESPONSE_BYTES + 1)
+        if len(body) > MAX_HORIZONS_RESPONSE_BYTES:
+            return None
+        res = json.loads(body.decode('utf-8'))
         text = res.get("result", "")
         if not isinstance(text, str):
             return None
@@ -75,42 +89,112 @@ def solar_ephemeris_targets(catalog):
                 yield item["id"], item["jpl_command"]
 
 
-def live_ephemeris(*, utcnow, fetch, targets, cache, failure_ttl):
-    """Возвращает реальные текущие координаты планет в пространстве напрямую из NASA"""
-    now = utcnow()
+@dataclass(frozen=True)
+class _Snapshot:
+    timestamp: datetime
+    positions: dict[str, dict[str, float]]
+    partial: bool
 
-    # Кэшируем на 1 час, чтобы не перегружать NASA и приложение летало
-    if cache["timestamp"] and (now - cache["timestamp"]).total_seconds() < 3600:
-        return {"timestamp": cache["timestamp"].isoformat(), "positions": cache["data"], "source": "NASA JPL Horizons (cached)"}
 
-    failed_at = cache["failed_at"]
-    if failed_at and (now - failed_at).total_seconds() < failure_ttl:
+async def _wait_for_disconnect(receive):
+    while (await receive())["type"] != "http.disconnect":
+        pass
+
+
+class LegacyEphemeris:
+    def __init__(self, *, utcnow, fetch, targets, timeout=2.0, failure_ttl=300.0):
+        self._utcnow = utcnow
+        self._fetch = fetch
+        self._targets = targets
+        self._timeout = timeout
+        self._failure_ttl = failure_ttl
+        self._executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix="legacy-horizons")
+        self._lock = Lock()
+        self._refreshing = None
+        self._snapshot = None
+        self._failed_at = None
+
+    def close(self):
+        self._executor.shutdown(wait=True)
+
+    def _payload(self, *, status=None, cached=False):
+        snapshot = self._snapshot
+        labels = []
+        if status:
+            labels.append(status)
+        if snapshot and snapshot.partial:
+            labels.append("partial")
+        if snapshot and cached:
+            labels.append("cached")
+        source = (
+            f"NASA JPL Horizons ({', '.join(labels)})"
+            if labels else "NASA JPL Horizons Live Ephemeris"
+        )
         return {
-            "timestamp": now.isoformat(),
-            "positions": cache["data"],
-            "source": "NASA JPL Horizons (unavailable, cached)",
+            "timestamp": snapshot.timestamp.isoformat() if snapshot else None,
+            "positions": snapshot.positions if snapshot else {},
+            "source": source,
         }
 
-    positions = {}
-    for planet_id, cmd in targets():
+    def _refresh(self, started):
+        positions = {}
         try:
-            vec = fetch(cmd)
-            if vec:
-                positions[planet_id] = vec
-        except Exception as e:
-            print(f"JPL Horizons Error for {planet_id}: {e}")
+            # Release the SQLite read snapshot before contacting Horizons.
+            targets = list(self._targets())
+        except Exception:
+            logger.exception("Could not read legacy Horizons targets")
+            targets = []
 
-    if positions:
-        cache["timestamp"] = now
-        cache["data"] = positions
-        cache["failed_at"] = None
-    else:
-        # Do not hammer an unreachable upstream on every request.
-        cache["failed_at"] = now
+        for body_id, command in targets:
+            try:
+                vector = self._fetch(command, at=started)
+                if vector is not None:
+                    positions[body_id] = vector
+            except Exception as error:
+                logger.warning("JPL Horizons error for %s: %s", body_id, error)
 
-    return {
-        "timestamp": now.isoformat(),
-        "positions": cache["data"],
-        "source": "NASA JPL Horizons Live Ephemeris"
-    }
+        with self._lock:
+            if positions:
+                self._snapshot = _Snapshot(started, positions, len(positions) != len(targets))
+                self._failed_at = None
+                return self._payload()
+            self._failed_at = self._utcnow()
+            return self._payload(status="unavailable", cached=True)
+
+    def _cached(self, now):
+        if self._snapshot and (now - self._snapshot.timestamp).total_seconds() < 3600:
+            return self._payload(cached=True)
+        if self._failed_at and (now - self._failed_at).total_seconds() < self._failure_ttl:
+            return self._payload(status="unavailable", cached=True)
+        return None
+
+    async def read(self, receive):
+        loop = asyncio.get_running_loop()
+        deadline = loop.time() + self._timeout
+        with self._lock:
+            now = self._utcnow()
+            cached = self._cached(now)
+            if cached is not None:
+                return cached
+            if self._refreshing is None or self._refreshing.done():
+                self._refreshing = self._executor.submit(self._refresh, now)
+            refresh = self._refreshing
+
+        # Caller deadlines and disconnects neither cancel nor register retained
+        # callbacks on the worker future. Admission uses its actual completion.
+        disconnected = asyncio.create_task(_wait_for_disconnect(receive))
+        try:
+            while not refresh.done():
+                remaining = deadline - loop.time()
+                if remaining <= 0:
+                    with self._lock:
+                        return self._cached(self._utcnow()) or self._payload(status="refreshing", cached=True)
+                done, _ = await asyncio.wait((disconnected,), timeout=min(0.025, remaining))
+                if disconnected in done:
+                    disconnected.result()
+                    return None
+            return refresh.result()
+        finally:
+            disconnected.cancel()
+            await asyncio.gather(disconnected, return_exceptions=True)
 

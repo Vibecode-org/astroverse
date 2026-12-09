@@ -132,7 +132,7 @@ class AppTests(unittest.TestCase):
             self.assertEqual(resp2.json()["positions"], data["positions"])
 
     def test_live_partial_and_total_network_failure(self):
-        def flaky(cmd):
+        def flaky(cmd, *, at):
             if cmd == "Earth":
                 raise RuntimeError("network down")
             return {"x": 1.0, "y": 2.0, "z": 3.0}
@@ -145,11 +145,9 @@ class AppTests(unittest.TestCase):
             self.assertIn("sun", data["positions"])
             self.assertNotIn("earth", data["positions"])
 
+        fail_client = TestClient(isolated_app(self.catalog))
         with patch.object(app_module, "fetch_jpl_vector", side_effect=RuntimeError):
-            # Второй запрос должен быть независим от кеша, накопленного выше.
-            app_module.EPHEMERIS_CACHE["timestamp"] = None
-            app_module.EPHEMERIS_CACHE["data"] = {}
-            resp = self.client.get("/api/live-ephemeris")
+            resp = fail_client.get("/api/live-ephemeris")
             self.assertEqual(resp.status_code, 200)
             # Total failure: still 200, empty positions.
             self.assertEqual(resp.json()["positions"], {})

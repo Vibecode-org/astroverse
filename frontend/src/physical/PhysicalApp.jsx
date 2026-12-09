@@ -10,6 +10,7 @@ import { isRealRegistry, registryPage, registryRows, REGISTRY_PAGE_SIZE, Registr
 
 const EMPTY_ROWS = [];
 const FIRST_PAGE = [0];
+const REGISTRY_RECHECK_MS = 1000;
 
 export default function PhysicalApp() {
   const [presentedFrame,setPresentedFrame]=useState(null);
@@ -26,14 +27,15 @@ export default function PhysicalApp() {
   const [registryError, setRegistryError] = useState(null);
   const [searchError, setSearchError] = useState(null);
   const [selection, setSelected] = useState(null);
-  const conflictRevision = useRef(null);
+  const activeRegistry = useRef({revision:null, refreshSequence:0});
   const [refreshSequence, setRefreshSequence] = useState(0);
   const onRegistryConflict = useCallback(revision => {
-    if (conflictRevision.current === revision) return;
-    conflictRevision.current = revision;
+    if (!revision || activeRegistry.current.revision !== revision) return;
+    const next = activeRegistry.current.refreshSequence + 1;
+    activeRegistry.current = {revision:null, refreshSequence:next};
     setPages(FIRST_PAGE);
     setSearchPages(FIRST_PAGE);
-    setRefreshSequence(value => value + 1);
+    setRefreshSequence(next);
     setTimeGeneration(value => value + 1);
   }, []);
   const [card, setCard] = useState(null);
@@ -53,27 +55,22 @@ export default function PhysicalApp() {
   const [neighborhood, setNeighborhood] = useState(null);
   const solarOverview = isRealRegistry(profile);
   const anchor = overview && solarOverview ? 'sun' : centerId;
-  const { frame:receivedFrame, error } = useVerifiedFrame(time.simDate, neighborhood, anchor, {continuous:!time.isPaused,
+  const { frame:receivedFrame, error, errorCode } = useVerifiedFrame(time.simDate, neighborhood, anchor, {continuous:!time.isPaused,
     generation:timeGeneration, profile, presentedFrame, narrowOverview:overview && solarOverview});
-  const rejectedRevision = conflictRevision.current;
-  // A registry conflict invalidates the old positions, not navigation using
-  // the refreshed registry. The old anchor may no longer be able to yield a frame.
-  const frame = rejectedRevision != null && receivedFrame?.registry_revision === rejectedRevision ? null : receivedFrame;
+  const pageConfirmed = page?.refreshSequence === refreshSequence;
+  const confirmedPage = pageConfirmed ? page : null;
+  const refreshingRegistry = page != null && !pageConfirmed;
+  const currentRevision = confirmedPage?.revision;
+  const frameRevision = receivedFrame?.registry_revision;
+  const candidateRevision = frameRevision && frameRevision !== currentRevision ? frameRevision : null;
+  const frame = refreshingRegistry || (solarOverview && frameRevision !== currentRevision) ? null : receivedFrame;
   const displayFrame = solarOverview
     ? (frame === presentedFrame ? presentedFrame : null)
     : (frame?.objects?.length > 4096 ? presentedFrame : frame);
-  const [lastRegistryRevision, setLastRegistryRevision] = useState(null);
-  const positionRegistryRevision = frame?.registry_revision ?? lastRegistryRevision;
-  const expectedPositionRevision = positionRegistryRevision === rejectedRevision ? null : positionRegistryRevision;
-  useEffect(() => {
-    if (frame?.registry_revision) setLastRegistryRevision(frame.registry_revision);
-  }, [frame?.registry_revision]);
-  const registryRevision = page?.revision;
-  const currentRevision = (solarOverview ? expectedPositionRevision : null)
-    ?? (registryRevision === rejectedRevision ? null : registryRevision);
-  const bodies = page?.rows ?? EMPTY_ROWS;
-  const matchingSearch = search?.q === query.trim() && search.offset === searchOffset
-    && search.revision === registryRevision ? search : null;
+  const bodies = confirmedPage?.rows ?? EMPTY_ROWS;
+  // Search also merges catalog rows, which can change while a registry hash is inactive.
+  const matchingSearch = !refreshingRegistry && search?.q === query.trim() && search.offset === searchOffset
+    && search.page === confirmedPage ? search : null;
   const searchBodies = matchingSearch?.verified ?? EMPTY_ROWS;
   const known = useMemo(() => new Map([...bodies, ...searchBodies].map(row => [row.id,row])), [bodies, searchBodies]);
   const selectedId = selection?.id;
@@ -90,17 +87,26 @@ export default function PhysicalApp() {
     [residentIds, selectedRegistryId]);
   const { state:resident, error:visualsError } = useResidentRegistry(
     solarOverview ? currentRevision : null, metadataIds, selectedRegistryId, onRegistryConflict);
+  const anchorUnavailable = solarOverview && errorCode === 'anchor_position_unavailable';
+  const anchorMetadata = resident.rows.get(anchor);
+  const anchorResolved = resident.requested.has(anchor);
+  // An unsupported anchor cannot reveal a new revision in a position response.
+  const confirmedMissingAnchor = anchorMetadata?.model_id === null || (anchorResolved && !anchorMetadata);
+  const recheckAnchor = solarOverview && !frame && (confirmedMissingAnchor || (anchorUnavailable && !anchorResolved));
   const sceneBodies = useMemo(() => {
     const records = new Map([...known].filter(([,row]) => row.registryRevision === currentRevision));
     for (const [id,row] of resident.rows) records.set(id,row);
     return [...records.values()];
   }, [known, resident.rows, currentRevision]);
-  const selected = selectedId && (resident.rows.get(selectedId) ?? known.get(selectedId) ?? selection);
+  const selectionConfirmed = !selection?.verifiedRegistry || !page
+    || pageConfirmed && selection.registryRevision === currentRevision;
+  const selected = selectedId && (resident.rows.get(selectedId) ?? known.get(selectedId)
+    ?? (selectionConfirmed ? selection : null));
   const supported = row => row?.verifiedRegistry && row.registryRevision === currentRevision && row.model_id !== null;
   const bodyModels = solarOverview ? resident.visuals : null;
   const selectedModel = resident.models.get(selected?.model_id)
     ?? matchingSearch?.models.find(model => model.id === selected?.model_id)
-    ?? page?.models.find(model => model.id === selected?.model_id);
+    ?? confirmedPage?.models.find(model => model.id === selected?.model_id);
   const cardId = selected?.card_id ?? (selected && !selected.verifiedRegistry ? selected.id : null);
   const onSceneError = useCallback((message, phase = 'frame') => {
     if (phase === 'initialization') setInitializationError(message);
@@ -118,36 +124,59 @@ export default function PhysicalApp() {
   };
 
   useEffect(() => {
-    const expected = expectedPositionRevision;
-    const currentOffset = page && expected && page.revision !== expected ? 0 : offset;
-    if (page && page.refreshSequence === refreshSequence && page.offset === currentOffset
-        && (!expected || page.revision === expected)) return undefined;
+    const loadingPage = !pageConfirmed || page.offset !== offset;
+    const verifyNow = candidateRevision || anchorUnavailable;
+    if (!loadingPage && !verifyNow && !recheckAnchor) return undefined;
+
     const controller = new AbortController();
+    const registryAtRequest = activeRegistry.current;
+    const currentOffset = loadingPage && pageConfirmed ? offset : 0;
     const params = new URLSearchParams({limit:String(REGISTRY_PAGE_SIZE)});
-    const pin = expected ?? (currentOffset > 0 ? page?.revision : null);
-    if (pin) params.set('revision', pin);
+    if (loadingPage && currentRevision) params.set('revision', currentRevision);
     if (currentOffset > 0) params.set('offset', String(currentOffset));
-    registryPage(params, controller.signal)
-      .then(data => {
-        if (controller.signal.aborted) return;
-        // A rollback can reactivate the same content hash.
-        if (!pin && rejectedRevision != null && data.revision === rejectedRevision
-            && conflictRevision.current === rejectedRevision) {
-          conflictRevision.current = null;
+    let timer;
+    const isCurrent = () => !controller.signal.aborted && registryAtRequest === activeRegistry.current;
+    const load = async () => {
+      if (!isCurrent()) return;
+      try {
+        const data = await registryPage(params, controller.signal);
+        if (!isCurrent()) return;
+        const changed = page && data.revision !== page.revision;
+        if (!loadingPage && !changed) {
+          setRegistryError(null);
+          if (candidateRevision) {
+            // The late frame belongs to another publication. Retry at the
+            // selected time, with a delay while the two endpoints disagree.
+            timer = setTimeout(() => {
+              if (isCurrent()) setTimeGeneration(value => value + 1);
+            }, REGISTRY_RECHECK_MS);
+          } else if (recheckAnchor) timer = setTimeout(load, REGISTRY_RECHECK_MS);
+          return;
         }
+        activeRegistry.current = {...registryAtRequest, revision:data.revision};
+        // A hash can return after rollback. Discard frames requested before
+        // confirmation and retry even if the simulation clock is paused.
+        if (page && (!pageConfirmed || changed)) setTimeGeneration(value => value + 1);
         setProfile(data.profile || null);
         if (data.profile === 'synthetic-s100k' && !page) { setCenterId('synthetic-origin'); setOverview(true); }
         if (currentOffset !== offset) setPages(FIRST_PAGE);
+        if (changed) setSearchPages(FIRST_PAGE);
         setPage({...data, offset:currentOffset, refreshSequence, rows:registryRows(data), models:data.models ?? []});
         setRegistryError(null);
-      })
-      .catch(error => {
-        if (controller.signal.aborted || error.name === 'AbortError') return;
+      } catch (error) {
+        if (!isCurrent() || error.name === 'AbortError') return;
         if (error instanceof RegistryRevisionChanged) onRegistryConflict(error.revision);
-        else setRegistryError(error.message);
-      });
-    return () => controller.abort();
-  }, [expectedPositionRevision, rejectedRevision, offset, refreshSequence, onRegistryConflict]);
+        else {
+          setRegistryError(error.message);
+          if (!loadingPage && (candidateRevision || recheckAnchor)) timer = setTimeout(load, REGISTRY_RECHECK_MS);
+        }
+      }
+    };
+    if (loadingPage || verifyNow) load();
+    else timer = setTimeout(load, REGISTRY_RECHECK_MS);
+    return () => { clearTimeout(timer); controller.abort(); };
+  }, [page, pageConfirmed, currentRevision, offset, refreshSequence, candidateRevision, anchorUnavailable,
+    recheckAnchor, onRegistryConflict]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -158,11 +187,12 @@ export default function PhysicalApp() {
   useEffect(() => {
     const q = query.trim();
     if (!q) { setSearch(null); setSearchError(null); return undefined; }
-    const controller = new AbortController();
     setSearchError(null);
+    if (refreshingRegistry) return undefined;
+    const controller = new AbortController();
     const timer = setTimeout(() => {
       const params = new URLSearchParams({limit:String(REGISTRY_PAGE_SIZE), q});
-      if (registryRevision) params.set('revision', registryRevision);
+      if (currentRevision) params.set('revision', currentRevision);
       if (searchOffset > 0) params.set('offset', String(searchOffset));
       const catalog = searchOffset === 0 ? fetch(`/api/search?q=${encodeURIComponent(q)}`, {signal:controller.signal})
         .then(async response => {
@@ -177,7 +207,7 @@ export default function PhysicalApp() {
             throw catalogResult.reason ?? registryResult.reason;
           const result = registryResult.value;
           const verified = result ? registryRows(result) : [];
-          setSearch({q, offset:searchOffset, revision:registryRevision, nextOffset:result?.next_offset,
+          setSearch({q, offset:searchOffset, page:confirmedPage, nextOffset:result?.next_offset,
             rows:mergePhysicalSearch(q, searchOffset === 0 ? bodies : [], verified, catalogResult.value ?? []),
             verified, models:result?.models ?? []});
         })
@@ -188,7 +218,7 @@ export default function PhysicalApp() {
         });
     }, 300);
     return () => { clearTimeout(timer); controller.abort(); };
-  }, [query, bodies, registryRevision, searchOffset, onRegistryConflict]);
+  }, [query, bodies, confirmedPage, currentRevision, refreshingRegistry, searchOffset, onRegistryConflict]);
 
   useEffect(() => {
     setCard(null); setCardError(null);
@@ -235,15 +265,15 @@ export default function PhysicalApp() {
   const visual = bodyModels?.get(selectedId);
   const surfaceSource = visual?.surface && resident.sources.get(visual.surface.source_id);
   const ringSource = visual?.rings && resident.sources.get(visual.rings.source_id);
-  const sourcesLabel = solarOverview ? 'NASA/JPL' : page?.models.map(model => model.source).join(' · ');
+  const sourcesLabel = solarOverview ? 'NASA/JPL' : confirmedPage?.models.map(model => model.source).join(' · ');
   const activeBody = resident.rows.get(anchor) ?? known.get(anchor);
   const utcInterval = (resident.models.get(activeBody?.model_id)
-    ?? page?.models.find(model=>model.id===activeBody?.model_id)
+    ?? confirmedPage?.models.find(model=>model.id===activeBody?.model_id)
     ?? matchingSearch?.models.find(model=>model.id===activeBody?.model_id))?.utc_interval
     ?? displayFrame?.coordinates?.utc_interval;
   const searchActive = Boolean(query.trim());
-  const currentOffset = searchActive ? searchOffset : page?.offset ?? 0;
-  const nextOffset = searchActive ? matchingSearch?.nextOffset : page?.next_offset;
+  const currentOffset = searchActive ? searchOffset : confirmedPage?.offset ?? 0;
+  const nextOffset = searchActive ? matchingSearch?.nextOffset : confirmedPage?.next_offset;
   const setListPages = searchActive ? setSearchPages : setPages;
   const rows = searchActive ? matchingSearch?.rows ?? EMPTY_ROWS : bodies;
   const gaps = Array.isArray(selected?.gaps) ? selected.gaps : EMPTY_ROWS;
@@ -255,7 +285,7 @@ export default function PhysicalApp() {
     </header>
     <aside className="sidebar glass">
       <div className="controlBlock"><b>{bodies.slice(0,5).map(body => body.name).join(' · ')}{bodies.length > 5 && ` · ещё ${bodies.length-5}`}</b><p>{sourcesLabel} · геометрические центры</p>
-        <p>В каталоге: {total ?? '…'}. В реестре положений: {page?.position_total ?? page?.total ?? bodies.length} тел.</p>
+        <p>В каталоге: {total ?? '…'}. В реестре положений: {confirmedPage?.position_total ?? confirmedPage?.total ?? bodies.length} тел.</p>
         <button className="viewBtn" onClick={() => {setFlying(false);setNeighborhood(null);if(profile==='synthetic-s100k')setCenterId('synthetic-origin');setOverview(value => !value);}}>{overview ? 'Окрестность тела' : 'Обзор системы'}</button>
         {stellarError && solarOverview && <p role="status">{stellarError}</p>}
         {visualsError && <p role="alert">{visualsError}</p>}
@@ -290,7 +320,7 @@ export default function PhysicalApp() {
           <p>Выбор открывает карточку без перемещения. «Наблюдать» возвращает к телу и следует за ним во времени.</p>
         </> : <p>Мышь: орбита и масштаб. Свободный полёт: перемещение и вращение по трём осям. «Наблюдать» возвращает к телу.</p>}
       </div>
-    <PhysicalScene bodies={sceneBodies} bodyModels={bodyModels} frame={frame} centerId={anchor} overview={overview} solarOverview={solarOverview} focusVersion={focusVersion} onError={onSceneError} sceneRef={sceneRef} onNeighborhood={setNeighborhood} selectedId={selected?.id} onPick={pick} flying={flying} onFlightStatus={setFlightStatus} onPresented={setPresentedFrame} />
+    <PhysicalScene bodies={sceneBodies} bodyModels={bodyModels} frame={frame} centerId={anchor} overview={overview} solarOverview={solarOverview} focusVersion={focusVersion} onError={onSceneError} sceneRef={sceneRef} onNeighborhood={setNeighborhood} selectedId={selectedId} onPick={pick} flying={flying} onFlightStatus={setFlightStatus} onPresented={setPresentedFrame} />
     <div className="physicalStatus glass" role="status">
       <div>{time.simDate.toISOString()} · {!time.isPaused && nowMode && time.timeMultiplier === 1 ? 'Сейчас' : 'Симуляция'}</div>
       {initializationError || sceneError || error ? <div role="alert">{initializationError || sceneError || error}</div>

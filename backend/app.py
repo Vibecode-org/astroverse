@@ -1,3 +1,4 @@
+import asyncio
 import logging
 import json
 import os
@@ -6,6 +7,7 @@ import time
 import urllib.parse
 import urllib.request
 from collections import OrderedDict
+from contextlib import asynccontextmanager
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -25,7 +27,7 @@ from backend.prepare_runtime import ensure_runtime
 from backend.byte_cache import ByteLRU
 from backend.catalog_responses import disk_objects as _disk_objects
 from backend.legacy_ephemeris import (
-    fetch_jpl_vector as _fetch_jpl_vector, live_ephemeris as _live_ephemeris,
+    LegacyEphemeris, fetch_jpl_vector as _fetch_jpl_vector,
     solar_ephemeris_targets as _solar_ephemeris_targets,
 )
 from data.runtime_catalog import DiskCatalog
@@ -40,7 +42,17 @@ if not runtime_logger.hasHandlers():
 DATA_PATH = catalog_path()
 CATALOG = DiskCatalog(ensure_runtime(DATA_PATH))
 
-app = FastAPI(title="Astroverse API", version="0.4.0")
+@asynccontextmanager
+async def lifespan(app):
+    worker = app.state.legacy_ephemeris
+    try:
+        yield
+    finally:
+        await asyncio.to_thread(worker.close)
+        app.state.legacy_ephemeris = new_legacy_ephemeris()
+
+
+app = FastAPI(title="Astroverse API", version="0.4.0", lifespan=lifespan)
 
 # В обычной схеме frontend и API живут на одном origin (nginx проксирует /api),
 # поэтому CORS не нужен. Список разрешённых origin задаётся явно через env:
@@ -60,16 +72,6 @@ if CORS_ORIGINS:
         allow_headers=["*"],
     )
 
-
-EPHEMERIS_CACHE = {
-    "timestamp": None,
-    "data": {},
-    # When every JPL request fails, remember the failure for a short while so a
-    # single unreachable upstream cannot turn into nine 10-second outbound
-    # requests on every incoming call.
-    "failed_at": None,
-}
-EPHEMERIS_FAILURE_TTL_SECONDS = 300
 
 # In-memory injection remains available to existing embedders/tests. Production
 # uses DiskCatalog, prebuilt binary blobs and a separate byte-bounded cache.
@@ -229,9 +231,9 @@ def utcnow():
     return datetime.now(timezone.utc)
 
 
-def fetch_jpl_vector(cmd: str):
+def fetch_jpl_vector(cmd: str, *, at: datetime | None = None):
     """Legacy Horizons vector; preserve the application clock injection point."""
-    return _fetch_jpl_vector(cmd, utcnow=utcnow, urlopen=urllib.request.urlopen)
+    return _fetch_jpl_vector(cmd, at=at if at is not None else utcnow(), urlopen=urllib.request.urlopen)
 
 @app.get("/api/health")
 def health():
@@ -344,12 +346,24 @@ def object_by_id(object_id: str):
 def solar_ephemeris_targets():
     return _solar_ephemeris_targets(CATALOG)
 
-@app.get("/api/live-ephemeris")
-def live_ephemeris():
-    return _live_ephemeris(
-        utcnow=utcnow, fetch=fetch_jpl_vector, targets=solar_ephemeris_targets,
-        cache=EPHEMERIS_CACHE, failure_ttl=EPHEMERIS_FAILURE_TTL_SECONDS,
+
+def new_legacy_ephemeris():
+    return LegacyEphemeris(
+        utcnow=lambda: utcnow(),
+        fetch=lambda command, *, at: fetch_jpl_vector(command, at=at),
+        targets=solar_ephemeris_targets,
     )
+
+
+app.state.legacy_ephemeris = new_legacy_ephemeris()
+
+
+@app.get("/api/live-ephemeris")
+async def live_ephemeris(request: Request):
+    result = await request.app.state.legacy_ephemeris.read(request.receive)
+    if result is None:
+        return Response(status_code=499)
+    return result
 
 # Physical positions have their own version; snapshot and render APIs keep their semantics.
 from backend.position_api import install_position_api

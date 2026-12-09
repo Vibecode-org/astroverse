@@ -1,0 +1,296 @@
+{
+  "stage": "Стабилизация API и обновления физической публикации",
+  "date": "2026-12-09",
+  "source": {
+    "branch": "develop",
+    "head": "d1a27c06ff3bf215889c15a7dd68bfedbafb8372",
+    "status": "Проверенная рабочая копия поверх указанного HEAD",
+    "tested_files_sha256": "52e965ef4c114442eb13631ff793dd5e6a20bc7090a8f445cf002d6f0a47469d",
+    "tested_files_sha256_input": "Сортированные пары: UTF-8 путь, NUL, байты файла, NUL",
+    "tested_files": [
+      "backend/app.py",
+      "backend/legacy_ephemeris.py",
+      "data/physical_import.py",
+      "data/physical_publication.py",
+      "frontend/nginx.conf",
+      "frontend/src/physical/PhysicalApp.jsx",
+      "frontend/src/physical/useVerifiedFrame.js",
+      "frontend/tests/physical-registry-rollback.test.jsx",
+      "tests/browser_physical_rollback_mcp.py",
+      "tests/check_live_ephemeris_http.py",
+      "tests/test_api.py",
+      "tests/test_legacy_ephemeris.py",
+      "tests/test_physical_publication.py",
+      "tests/verify_solar_publication.py"
+    ]
+  },
+  "environment": {
+    "host": "macOS 26.3 arm64, Apple M1 Pro",
+    "docker": "29.9.2, Compose 5.6.1, Linux arm64",
+    "backend_python": "3.12.16",
+    "host_node": "26.13.0",
+    "host_npm": "11.20.0",
+    "chrome": "Headless Chrome 158, DevTools MCP 1.12.0, ANGLE/SwiftShader",
+    "qa_project": "astroverse-stabilization, 127.0.0.1:5174, отдельные тома; стенд удалён после проверок"
+  },
+  "publication": {
+    "registry_revision": "56335f1cd1e6c319b62bbe5dabb39fb6fbec4ee7ec6b991f03ffc0e4e93e1493",
+    "database_sha256": "5c03f5d37662a28a8a820c53e7f61b811b6e5e2ac6dab6e9479967095c58ea1e",
+    "position_pins": {
+      "revision": "positions1-56335f1cd1e6c319b62bbe5dabb39fb6fbec4ee7ec6b991f03ffc0e4e93e1493-hierarchy1-ssb1",
+      "temporal_revision": "temporal-physical-6553c41837ac4da6268dac8e0e1b872a87aab528350d2a0d7ad957bd9aad058b"
+    },
+    "catalog_health": {
+      "status": "ok",
+      "objects": 3471
+    },
+    "identities": 469,
+    "computed_centers": 467,
+    "sectors": 19,
+    "unmodeled_ids": [
+      "moon-s-2005-s-1",
+      "moon-s-2009-s-1"
+    ],
+    "utc_start_inclusive": "2000-01-01T00:00:00+00:00",
+    "utc_stop_exclusive": "2027-06-28T00:00:00+00:00"
+  },
+  "before_fix": {
+    "legacy": "8 одновременных запросов порождали 8 обращений к fake upstream при cold и expired cache. Полный отказ подменял timestamp сохранённых XYZ.",
+    "rollback": "В Chrome после A → B метаданные Цереры приняты с model_id:null. При возврате A страница подтверждения не запрошена за 45 с.",
+    "card": "Старый writer принял Ceres → Earth в многозаписном импорте. Дополнительный случай ревью выявил подмену содержимого 2_pallas в выбранной SQLite."
+  },
+  "checks": {
+    "backend": {
+      "command": "make coverage",
+      "tests": 426,
+      "duration_s": 244.413,
+      "branch_aware_percent": 96.19,
+      "threshold_percent": 95,
+      "sectors_percent": 100.0,
+      "sectors_threshold_percent": 100
+    },
+    "frontend": {
+      "command": "(cd frontend && npm run test:coverage && npm run build)",
+      "tests": 307,
+      "coverage_percent": {
+        "statements": 96.26,
+        "branches": 90.17,
+        "functions": 96.95,
+        "lines": 97.76
+      },
+      "threshold_percent": {
+        "statements": 95,
+        "lines": 96,
+        "functions": 96,
+        "branches": 85
+      },
+      "build_warning": "Vite: JS-чанк больше 500 кБ после минификации."
+    },
+    "production": {
+      "command": "ASTROVERSE_BIND=127.0.0.1 ASTROVERSE_PORT=5174 docker compose -p astroverse-stabilization up --build -d --wait",
+      "backend_image": "sha256:5228c7ecbcbec3d9b0d3fd4e9c94604605baf5351d67929a9c519faec5616c1e",
+      "active_bundle_command": "docker compose -p astroverse-stabilization exec -T -w /app backend python -m data.physical_publication verify",
+      "verified": "Штатный контейнер запустился. SQLite/SPK проверены. В образе нет data/catalog_seed.json и data/objects.json."
+    },
+    "legacy_http": {
+      "command": "make unit ARGS='run --rm unit python -m tests.check_live_ephemeris_http --report /tmp/live-http.json'",
+      "cold_waiters": 48,
+      "expired_waiters": 8,
+      "max_cold_http_wait_ms": 2056.12,
+      "max_expired_http_wait_ms": 2020.058,
+      "app_deadline_seconds": 2,
+      "http_test_bound_seconds": 3,
+      "network_slots_per_process": 1,
+      "queued_refreshes": 0,
+      "per_socket_timeout_seconds": 10,
+      "max_upstream_response_bytes": 1048576,
+      "usable_ttl_seconds": 3600,
+      "failure_ttl_seconds": 300,
+      "disconnect_asgi_status": 499,
+      "protected_probe_ms": {
+        "/api/health": 18.994,
+        "/api/objects?scale=solar": 20.18,
+        "/api/search?q=earth": 21.148,
+        "/api/positions/v1/objects/earth?jd_tdb=2451545": 246.213
+      },
+      "protected_during_failed_refresh_ms": {
+        "/api/health": 10.307,
+        "/api/objects?scale=solar": 13.614,
+        "/api/search?q=earth": 9.616,
+        "/api/positions/v1/objects/earth?jd_tdb=2451545.25": 14.66
+      },
+      "protected_probe_test_bound_seconds": 1.5,
+      "upstream": "Два тела, управляемое fake Horizons. Частичный и полный отказ. Rate limit выключен только в тестовом процессе."
+    },
+    "browser": {
+      "registry_command": "python3 tests/browser_physical_registry_mcp.py --base http://127.0.0.1:5174 --body ceres --body pallas --body vesta --body hygiea --report /tmp/astroverse-stabilization/chrome-registry.json",
+      "registry_checks": 12,
+      "startup_metadata_rows": 128,
+      "teardown": {
+        "geometries": 0,
+        "textures": 0,
+        "slots": 0,
+        "errors": []
+      },
+      "rollback_command": "python3 tests/browser_physical_rollback_mcp.py --report /tmp/astroverse-stabilization/chrome-rollback.json",
+      "rollback_successor_registry_revision": "80971dd474d7b85ef653bdf7caa9171c0f775846beb40baab4c7c62a6fdebb01",
+      "rollback_cycles": [
+        {
+          "at": "2021-10-28T04:00:00+00:00",
+          "recovered_icrf_xyz_km": [
+            215104281.91170955,
+            335286450.6854959,
+            114082891.57048813
+          ],
+          "same_renderer": true,
+          "canvas_count": 1,
+          "camera_distances_render_units": {
+            "focused": 0.01691172157141536,
+            "zoomed": 0.024217124971004
+          }
+        },
+        {
+          "at": "2024-04-08T18:17:00+00:00",
+          "recovered_icrf_xyz_km": [
+            -24551442.660957694,
+            -385814324.228154,
+            -177152243.04771045
+          ],
+          "same_renderer": true,
+          "canvas_count": 1,
+          "camera_distances_render_units": {
+            "focused": 0.01691172157141535,
+            "zoomed": 0.024217124971003985
+          }
+        }
+      ]
+    },
+    "numeric": {
+      "command": "make unit ARGS='run --rm unit python -m unittest -v tests.test_positions'",
+      "target_ids": [
+        "sun",
+        "earth",
+        "moon",
+        "mercury",
+        "venus"
+      ],
+      "horizons_de441_vectors": 100,
+      "max_3d_error_km": 0.002420538,
+      "regression_tolerance_km": 1,
+      "focused_numeric_and_card_tests": 16,
+      "focused_command": "docker compose -f tests/docker/compose.yml -p astroverse-tests run --rm unit python -m unittest -v tests.test_positions tests.test_physical_publication.PhysicalPublicationTest.test_foreign_card_rejects_entire_multi_record_import tests.test_physical_publication.PhysicalPublicationTest.test_matching_canonical_and_crosswalk_cards_and_explicit_null tests.test_physical_publication.PhysicalPublicationTest.test_selected_catalog_cannot_relabel_a_legacy_card_without_identity_evidence"
+    },
+    "expanded_http": {
+      "command": "python3 -m tests.verify_solar_publication --base http://127.0.0.1:5174 --registry-extension --omit-id moon-s-2005-s-1 moon-s-2009-s-1 --pilot-manifest data/ephemeris/pilot.json --pilot-manifest data/ephemeris/pilot-add-hygiea.json --expected-sectors 19 --report /tmp/astroverse-stabilization/solar-http.json",
+      "epochs": {
+        "utc_start": {
+          "at": "2000-01-01T00:00:00+00:00",
+          "evaluated_jd_tdb": 2451544.500742869
+        },
+        "tdb_start": {
+          "jd_tdb": 2451544.5,
+          "evaluated_jd_tdb": 2451544.5
+        },
+        "horizons_2020": {
+          "jd_tdb": 2458849.5,
+          "evaluated_jd_tdb": 2458849.5
+        },
+        "horizons_2026": {
+          "jd_tdb": 2461350.5,
+          "evaluated_jd_tdb": 2461350.5
+        },
+        "horizons_last": {
+          "jd_tdb": 2462502.4999,
+          "evaluated_jd_tdb": 2462502.4999
+        },
+        "selected": {
+          "at": "2024-04-08T18:17:00+00:00",
+          "evaluated_jd_tdb": 2460409.2626063153
+        },
+        "now": {
+          "at": "2026-12-09T20:31:01+00:00",
+          "evaluated_jd_tdb": 2461384.355673418
+        },
+        "tdb_before_end": {
+          "jd_tdb": 2462502.4999999995,
+          "evaluated_jd_tdb": 2462502.4999999995
+        }
+      },
+      "sectors": {
+        "requests": 153,
+        "bytes": 1484674,
+        "max_bytes": 21766,
+        "p95_ms": 26.237,
+        "p99_ms": 259.895
+      },
+      "objects": {
+        "requests": 941,
+        "bytes": 2660434,
+        "max_bytes": 2847,
+        "p95_ms": 15.569,
+        "p99_ms": 19.138
+      },
+      "interpretation": "Сверка путей serving на выбранных эпохах. Тайминги диагностические."
+    },
+    "card_binding": {
+      "reproduction_command": "make unit ARGS='run --rm unit python -m unittest -v tests.test_physical_publication'",
+      "tests_in_backend_coverage": 21,
+      "verified": [
+        "Чужой, неизвестный и неоднозначный card_id отклоняются.",
+        "Многозаписный отказ сохраняет CURRENT, файлы, открытого reader и тела HTTP-ответов.",
+        "ASGI поиск и чтение сектора возвращают каноническую и подтверждённую номерную карточки. Null сохраняется.",
+        "Подмена legacy-карточки в выбранной SQLite отклоняется. Проверенные NAIF и SBDB MPC принимаются.",
+        "Повтор валидного импорта даёт changed:false."
+      ]
+    },
+    "independent_review": "Проверены исправления задержанных кадров и поиска при повторном хеше, разрыв ASGI, идентичность выбранного SQLite и неизменность CURRENT. Блокирующих замечаний не осталось."
+  },
+  "limits": [
+    "Таймаут сокета Horizons действует на socket operation. При блокировке нативной операции слот остаётся занятым.",
+    "Проверка card_id относится к импортируемым привязкам и выбранному снимку отдельного каталога на момент публикации.",
+    "SwiftShader подтверждает WebGL и ресурсы. Аппаратные FPS и реальный S-100k требуют отдельной приёмки.",
+    "Массовые реальные позиции, remote-доставка нового физического комплекта, поверхности и production deployment остаются отдельными этапами. Пункты 3.9 и 9.x остаются открыты."
+  ],
+  "pre_push_review": {
+    "date": "2026-12-10",
+    "tested_files_sha256": "4ffd714bd9a8b738dc3eb29566355d183709f065cda7002ea888449328ab0eb9",
+    "fixes": [
+      "Валидация читает тот же снимок выбранного SQLite, что API, включая зафиксированные изменения в WAL.",
+      "Запоздавший кадр B при уже подтверждённой A запускает ограниченный по частоте пересчёт на выбранную дату.",
+      "Пауза и сбой загрузки резидентных метаданных непозиционируемой опоры не останавливают проверку отката."
+    ],
+    "verification": {
+      "backend": {
+        "tests": 426,
+        "coverage_percent": 96.19,
+        "sectors_percent": 100.0
+      },
+      "frontend": {
+        "tests": 310,
+        "coverage_percent": {
+          "statements": 96.28,
+          "branches": 90.17,
+          "functions": 96.96,
+          "lines": 97.79
+        }
+      },
+      "production_backend_image": "sha256:b34b6d9d174d5475609e768907741263451e504ae389698b2d2dd4e24405eb32",
+      "chrome": {
+        "registry_checks": 12,
+        "rollback_cycles": 2
+      },
+      "expanded_http": {
+        "identities": 469,
+        "computed_centers": 467,
+        "sectors": 19,
+        "epochs": 8
+      },
+      "legacy_http": {
+        "cold_waiters": 48,
+        "expired_waiters": 8,
+        "disconnect_asgi_status": 499
+      },
+      "de441_max_3d_error_km": 0.002420538
+    }
+  }
+}

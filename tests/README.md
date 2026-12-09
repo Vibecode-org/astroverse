@@ -253,6 +253,50 @@ The synthetic benchmark measures SQLite selection and affine evaluations
 locally and records cold-connection page cache misses when the SQLite CLI
 is available. HTTP response limits are checked separately.
 
+## Стабилизация API и откат физического реестра
+
+Используйте отдельный Compose-проект `astroverse-stabilization` на loopback
+`:5174`. Сначала освободите порт, если на нём запущена тестовая сцена. Скрипт
+отката переключает `CURRENT` только в этом проекте и восстанавливает исходную
+ревизию при выходе. Ему нужны установленные Chrome и `chrome-devtools-mcp`.
+
+```bash
+mkdir -p /tmp/astroverse-stabilization
+ASTROVERSE_BIND=127.0.0.1 ASTROVERSE_PORT=5174 \
+  docker compose -p astroverse-stabilization up --build -d --wait
+python3 -m tests.verify_solar_publication --base http://127.0.0.1:5174 \
+  --registry-extension --omit-id moon-s-2005-s-1 moon-s-2009-s-1 \
+  --pilot-manifest data/ephemeris/pilot.json \
+  --pilot-manifest data/ephemeris/pilot-add-hygiea.json \
+  --expected-sectors 19 --report /tmp/astroverse-stabilization/solar-http.json
+python3 tests/browser_physical_registry_mcp.py --base http://127.0.0.1:5174 \
+  --body ceres --body pallas --body vesta --body hygiea \
+  --report /tmp/astroverse-stabilization/chrome-registry.json
+python3 tests/browser_physical_rollback_mcp.py \
+  --report /tmp/astroverse-stabilization/chrome-rollback.json
+docker compose -p astroverse-stabilization down --volumes
+```
+
+HTTP-сверка читает все страницы реестра и проверяет 467 центров в 19 секторах
+на восьми датах. Chrome загружает страницу и резидентные записи из двух
+дисковых ревизий. Цикл A → B → A повторяется дважды. При каждом переходе B → A
+скрипт задерживает HTTP-подтверждение A и доставляет ответ поиска от B уже
+после восстановления A. XYZ кадра сверяется с отдельным запросом `positions/1`
+на ту же дату и ревизию.
+
+```bash
+make coverage
+make unit ARGS='run --rm unit python -m tests.check_live_ephemeris_http --report /tmp/live-http.json'
+make unit ARGS='run --rm unit python -m unittest -v tests.test_positions'
+(cd frontend && npm run test:coverage && npm run build)
+```
+
+HTTP-сценарий legacy поднимает Uvicorn и управляемый fake Horizons на
+случайных loopback-портах в одном контейнере. Он проверяет общий refresh для
+48 cold и 8 expired запросов, реальный разрыв TCP, позднее завершение,
+частичный и полный отказ. Пока upstream удерживает слот, проверяются
+health, каталог, поиск и `positions/1`. Отчёт печатается в stdout.
+
 ## Baseline DE440s temporal envelopes
 
 The legacy baseline index is `data/runtime/temporal.sqlite` in the existing runtime

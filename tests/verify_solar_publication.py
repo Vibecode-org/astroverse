@@ -18,7 +18,19 @@ STOP_TDB = 2462502.5
 CORE = {'sun', 'earth', 'moon', 'mercury', 'venus'}
 
 
-def verify(base, inventory_path, accepted_ids, *, registry_extension=False):
+def pilot_identities(paths):
+    identities = {}
+    for path in paths:
+        manifest = json.loads(path.read_bytes())
+        assert manifest['format'] == 'astroverse-physical-import/1', path
+        for record in manifest['records']:
+            body = record['body']
+            identity = {'geometric_center_target_id': body['target'], 'parent_id': body['parent_id']}
+            assert identities.setdefault(body['id'], identity) == identity, body
+    return identities
+
+
+def verify(base, inventory_path, accepted_ids, *, registry_extension=False, pilot_manifests=(), expected_sectors=None):
     metrics = {}
 
     def get(path, expected_status=200, **query):
@@ -39,6 +51,10 @@ def verify(base, inventory_path, accepted_ids, *, registry_extension=False):
     inventory_bytes = inventory_path.read_bytes()
     inventory = json.loads(inventory_bytes)
     expected = {body['id']: body for body in inventory['bodies']}
+    pilots = pilot_identities(pilot_manifests)
+    assert not expected.keys() & pilots.keys(), pilots
+    expected.update(pilots)
+    accepted_ids = accepted_ids | pilots.keys()
     registry_url = '/api/sources/v1/objects'
     prefix = '/api/positions/v1'
     health = get('/api/health')
@@ -57,10 +73,15 @@ def verify(base, inventory_path, accepted_ids, *, registry_extension=False):
         offset = page['next_offset']
         assert offset is None or offset == len(rows), page
     assert len(rows) == page['total']
+    identity_count = len(rows)
+    center_count = sum(row['model_id'] is not None for row in rows.values())
     if registry_extension:
-        assert sum(row['model_id'] is not None for row in rows.values()) == publication['supported_ids_total']
+        assert center_count == publication['supported_ids_total']
         for oid in expected.keys() - accepted_ids:
             assert rows[oid]['model_id'] is None
+        if pilots:
+            assert rows.keys() == expected.keys()
+            assert center_count == len(accepted_ids)
         rows = {oid: row for oid, row in rows.items() if oid in accepted_ids}
     else:
         assert len(rows) == publication['supported_ids_total']
@@ -123,11 +144,15 @@ def verify(base, inventory_path, accepted_ids, *, registry_extension=False):
             candidates.update((sector['id'], sector) for sector in result['sectors'])
         return accepted_manifest, candidates.values()
 
+    sector_counts = {}
     for label, epoch in epochs.items():
         # 5e9 km centered at the Sun encloses all planetary systems in this
         # inventory throughout the verified dates.
         q = dict(anchor='sun', dx=0, dy=0, dz=0, radius=5e9, **epoch, **pin)
         discovery, sectors = discover(q)
+        sector_counts[label] = len(sectors)
+        if expected_sectors is not None:
+            assert sector_counts[label] == expected_sectors, (label, sector_counts)
         epoch['evaluated_jd_tdb'] = discovery['jd_tdb']
         assert discovery['revision'] == pin['revision']
         assert discovery['temporal_revision'] == pin['temporal_revision']
@@ -145,7 +170,7 @@ def verify(base, inventory_path, accepted_ids, *, registry_extension=False):
             offsets = {body['id']: body['offset_km'] for body in hierarchy['bodies']}
             for row in frame['objects']:
                 oid, position = row['id'], row['position']
-                if registry_extension and oid not in rows:
+                if registry_extension and not pilots and oid not in rows:
                     continue
                 assert oid in rows and oid not in candidate_members
                 assert row['status'] == 'computed' and row['target'] == rows[oid]['target']
@@ -184,7 +209,8 @@ def verify(base, inventory_path, accepted_ids, *, registry_extension=False):
                          'p95_ms': delays[math.ceil(len(samples)*.95)-1],
                          'p99_ms': delays[math.ceil(len(samples)*.99)-1]}
     return {'health': health, 'source_inventory_sha256': sha256(inventory_bytes).hexdigest(),
-            'published': len(rows), 'epochs': epochs, 'models': list(models.values()), 'pin': pin,
+            'published': len(rows), 'registry_identities': identity_count, 'registry_centers': center_count,
+            'sectors_per_epoch': sector_counts, 'epochs': epochs, 'models': list(models.values()), 'pin': pin,
             'registry_revision': registry_revision, 'bodies': list(checks.values()),
             'omitted_ids': sorted(expected.keys() - rows.keys()), 'http': timings}
 
@@ -199,13 +225,19 @@ if __name__ == '__main__':
     scope.add_argument('--omit-id', nargs='+', help='Explicit inventory IDs excluded for missing coverage')
     parser.add_argument('--report', type=Path, required=True)
     parser.add_argument('--registry-extension', action='store_true', help='Check baseline centers inside an expanded publication')
+    parser.add_argument('--pilot-manifest', type=Path, action='append', default=[],
+                        help='Also verify every declared pilot body and require the complete disk inventory')
+    parser.add_argument('--expected-sectors', type=int)
     args = parser.parse_args()
+    if args.pilot_manifest and not args.registry_extension:
+        parser.error('--pilot-manifest requires --registry-extension')
     if args.omit_id:
         inventory_ids = {row['id'] for row in json.loads(args.inventory.read_bytes())['bodies']}
         assert set(args.omit_id) <= inventory_ids, set(args.omit_id) - inventory_ids
         accepted = inventory_ids - set(args.omit_id)
     else:
         accepted = CORE if args.core_only else set(args.accepted_ids)
-    result = verify(args.base, args.inventory, accepted, registry_extension=args.registry_extension)
+    result = verify(args.base, args.inventory, accepted, registry_extension=args.registry_extension,
+                    pilot_manifests=args.pilot_manifest, expected_sectors=args.expected_sectors)
     args.report.write_text(json.dumps(result, ensure_ascii=False, indent=2) + '\n')
     print(f"Verified {result['published']} bodies, {len(result['epochs'])} dates, report {args.report}")

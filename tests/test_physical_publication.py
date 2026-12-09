@@ -1,6 +1,6 @@
 """Lifecycle and failure tests for the installed physical registry bundle."""
 
-from contextlib import redirect_stdout
+from contextlib import closing, redirect_stdout
 from concurrent.futures import ThreadPoolExecutor
 import io
 import json
@@ -17,6 +17,7 @@ from data import physical_import, physical_registry
 from data.ephemeris import TDB_START, TDB_STOP
 from data.physical_import import digest
 from data.publication import RevisionConflict
+from data.runtime_catalog import DiskCatalog, validate_runtime
 from data.source_registry import REGISTRY
 
 
@@ -24,6 +25,7 @@ INPUTS = publication.ASSET_ROOT / 'data' / 'ephemeris'
 ORIGINAL = INPUTS / 'pilot.json'
 UPDATED = INPUTS / 'pilot-update-ceres.json'
 ADDITIONAL = INPUTS / 'pilot-add-hygiea.json'
+CATALOG = publication.ASSET_ROOT / 'data' / 'bootstrap' / 'catalog.sqlite'
 
 
 class PhysicalPublicationTest(unittest.TestCase):
@@ -36,6 +38,7 @@ class PhysicalPublicationTest(unittest.TestCase):
         self.addCleanup(temporary.cleanup)
         self.folder = Path(temporary.name)
         self.root = self.folder / 'physical'
+        self.enterContext(patch.dict(publication.os.environ, {'ASTROVERSE_SECTOR_PATH': str(CATALOG)}))
         with patch.object(publication, 'verify_publication', return_value=self.original):
             self.installed = publication.ensure_publication(self.root, publication.BOOTSTRAP_ROOT)
 
@@ -55,6 +58,19 @@ class PhysicalPublicationTest(unittest.TestCase):
         current = publication.open_publication(self.root)
         self.assertEqual(current.path, before.path)
         self.assertEqual(current.revision, before.revision)
+
+    def api_client(self):
+        from fastapi import FastAPI
+        from fastapi.testclient import TestClient
+        from backend.position_api import install_position_api
+        from backend.sector_api import install_sector_api
+
+        self.enterContext(patch.dict(publication.os.environ, {'ASTROVERSE_PHYSICAL_PATH': str(self.root)}))
+        app = FastAPI()
+        install_position_api(app, etag_matches=lambda supplied, etag: supplied == etag)
+        install_sector_api(app, DiskCatalog(CATALOG), etag_matches=lambda supplied, etag: supplied == etag,
+                           cache_bytes=8 * 1024 * 1024)
+        return self.enterContext(TestClient(app))
 
     def test_installer_pages_identity_coverage_visual_and_legacy_centers(self):
         catalogue = self.folder / 'catalog.sqlite'
@@ -162,6 +178,195 @@ class PhysicalPublicationTest(unittest.TestCase):
         self.assert_current(self.installed)
         verified = publication.verify_publication(self.root)
         self.assertEqual(verified.revision, self.installed.revision)
+
+    def test_foreign_card_rejects_entire_multi_record_import(self):
+        manifest = self.staged_source()
+        ceres = manifest['records'][0]['body']
+        del ceres['chain']
+        ceres.update(model_id=None, card_id='earth')
+        first = self.installed.object('moon-s-2009-s-1')
+        del first['coverage']
+        first['aliases'].append('first-record-in-failed-import')
+        manifest['records'] = [{'body': row, 'model': None, 'coverage': []} for row in (first, ceres)]
+
+        pointer = self.root / 'CURRENT'
+        before_pointer = pointer.read_bytes()
+        before_revisions = set((self.root / 'revisions').iterdir())
+        before_assets = set((self.root / 'assets').iterdir())
+        before = self.installed.page(q='ceres')
+        client = self.api_client()
+        urls = ['/api/sources/v1/objects?q=ceres', '/api/positions/v1/objects/ceres?jd_tdb=2458849.5']
+        before_http = [client.get(url) for url in urls]
+        self.assertTrue(all(response.status_code == 200 for response in before_http))
+        with self.assertRaisesRegex(ValueError, 'card_id.*earth'):
+            publication.publish(self.root, import_path=self.write(manifest), expected_revision=self.installed.revision)
+
+        for url, previous in zip(urls, before_http, strict=True):
+            after = client.get(url)
+            self.assertEqual((after.status_code, after.content), (200, previous.content))
+        self.assertEqual(pointer.read_bytes(), before_pointer)
+        self.assertEqual(set((self.root / 'revisions').iterdir()), before_revisions)
+        self.assertEqual(set((self.root / 'assets').iterdir()), before_assets)
+        self.assertEqual(list(self.root.glob('staging-*')), [])
+        self.assert_current(self.installed)
+        for reader in (self.installed, publication.open_publication(self.root)):
+            self.assertEqual(reader.page(q='ceres'), before)
+            self.assertEqual(reader.object('ceres')['card_id'], 'ceres')
+            self.assertEqual(reader.object('earth')['card_id'], 'earth')
+            self.assertIsNone(reader.resolve('first-record-in-failed-import'))
+
+    def test_existing_card_for_another_asteroid_and_unknown_card_are_rejected(self):
+        manifest = self.staged_source(ADDITIONAL)
+        record, = manifest['records']
+        for card_id, error in (('2_pallas', 'card_id 2_pallas does not identify physical body hygiea'),
+                               ('missing-card', 'unknown card_id missing-card for hygiea')):
+            with self.subTest(card_id=card_id), self.assertRaisesRegex(ValueError, error):
+                record['body'].update(card_id=card_id, name='2 Pallas')
+                publication.publish(self.root, import_path=self.write(manifest))
+            self.assert_current(self.installed)
+
+    def test_matching_canonical_and_crosswalk_cards_and_explicit_null(self):
+        manifest = self.staged_source()
+        record, = manifest['records']
+        body = record['body']
+        del body['chain']
+        body.update(id='candidate-ceres', model_id=None)
+        record.update(model=None, coverage=[])
+        current = self.installed
+        client = self.api_client()
+        for card_id in ('ceres', '1_ceres', None):
+            with self.subTest(card_id=card_id):
+                body['card_id'] = card_id
+                target = self.write(manifest)
+                updated, changed = publication.publish(self.root, import_path=target, expected_revision=current.revision)
+                self.assertTrue(changed)
+                self.assertEqual(updated.metadata['identity_count'], 469)
+                self.assertEqual(updated.resolve('candidate-ceres'), 'ceres')
+                result = client.get('/api/sources/v1/objects', params={'q': 'candidate-ceres', 'revision': updated.revision})
+                self.assertEqual(result.status_code, 200)
+                found, = result.json()['objects']
+                self.assertEqual((found['id'], found['target'], found['card_id']), ('ceres', 20000001, card_id))
+                if card_id is not None:
+                    located = client.get(f'/api/spatial/v1/objects/{card_id}/sector')
+                    self.assertEqual(located.status_code, 200)
+                    location = located.json()
+                    sector = location['sector']['id']
+                    self.assertEqual(sector, 'solar:system')
+                    cards = client.get(f'/api/spatial/v1/sectors/{sector}',
+                                       params={'limit': 512, 'snapshot': location['snapshot']})
+                    self.assertEqual(cards.status_code, 200)
+                    self.assertEqual(cards.headers['X-Catalog-Snapshot'], location['snapshot'])
+                    self.assertIn(card_id, {card['object']['id'] for card in cards.json()['objects']})
+                same, changed = publication.publish(self.root, import_path=target, expected_revision=updated.revision)
+                self.assertFalse(changed)
+                self.assertEqual(same.path, updated.path)
+                self.assert_current(updated)
+                current = updated
+
+    def test_canonical_card_requires_matching_target_in_selected_catalog(self):
+        manifest = self.staged_source()
+        pluto = {'id': 'pluto', 'name': 'Pluto', 'target': 990, 'identity_type': 'body_center',
+                 'model_id': None, 'kind': 'dwarf_planet', 'parent_id': 'sun', 'color': '#a0a0a0', 'card_id': 'pluto'}
+        manifest['records'] = [{'body': pluto, 'model': None, 'coverage': []}]
+        catalog = self.folder / 'served_catalog.sqlite'
+        shutil.copyfile(CATALOG, catalog)
+        with patch.dict(publication.os.environ, {'ASTROVERSE_SECTOR_PATH': str(catalog)}):
+            with self.assertRaisesRegex(ValueError, 'card_id pluto does not identify physical body pluto'):
+                publication.publish(self.root, import_path=self.write(manifest))
+            self.assert_current(self.installed)
+            pluto['target'] = 999
+            with sqlite3.connect(catalog) as db:
+                db.execute("DELETE FROM objects WHERE id='pluto'")
+            with self.assertRaisesRegex(ValueError, 'unknown card_id pluto for pluto'):
+                publication.publish(self.root, import_path=self.write(manifest))
+            self.assert_current(self.installed)
+        updated, changed = publication.publish(self.root, import_path=self.write(manifest))
+        self.assertTrue(changed)
+        self.assertEqual(updated.object('pluto')['card_id'], 'pluto')
+
+    def test_selected_catalog_cannot_relabel_a_legacy_card_without_identity_evidence(self):
+        manifest = self.staged_source(ORIGINAL)
+        body = manifest['records'][1]['body']
+        del body['chain']
+        body['model_id'] = None
+        manifest['records'] = [{'body': body, 'model': None, 'coverage': []}]
+        import_path = self.write(manifest)
+        before_pointer = (self.root / 'CURRENT').read_bytes()
+        for journal in ('delete', 'wal'):
+            with self.subTest(journal=journal):
+                catalog = self.folder / f'relabeled_{journal}.sqlite'
+                shutil.copyfile(CATALOG, catalog)
+                # Keep the writer connected so a committed WAL remains uncheckpointed.
+                with closing(sqlite3.connect(catalog)) as db:
+                    self.assertEqual(db.execute(f'PRAGMA journal_mode={journal}').fetchone()[0], journal)
+                    if journal == 'wal':
+                        db.execute('PRAGMA wal_autocheckpoint=0')
+                    db.execute("""UPDATE objects SET payload=json_set(payload,'$.name','1 Ceres',
+                                  '$.latin','1 Ceres','$.source','independent legacy import') WHERE id='2_pallas'""")
+                    db.commit()
+                    validate_runtime(catalog, full=True)
+                    with DiskCatalog(catalog).snapshot() as snapshot:
+                        self.assertEqual(snapshot.object('2_pallas')['name'], '1 Ceres')
+                    with patch.dict(publication.os.environ, {'ASTROVERSE_SECTOR_PATH': str(catalog)}):
+                        with self.assertRaisesRegex(ValueError, 'card_id 2_pallas does not identify physical body pallas'):
+                            publication.publish(self.root, import_path=import_path)
+                self.assertEqual((self.root / 'CURRENT').read_bytes(), before_pointer)
+                self.assert_current(self.installed)
+
+    def test_selected_catalog_accepts_legacy_presentation_changes_or_explicit_identifier_evidence(self):
+        manifest = self.staged_source(ORIGINAL)
+        body = manifest['records'][1]['body']
+        del body['chain']
+        body['model_id'] = None
+        manifest['records'] = [{'body': body, 'model': None, 'coverage': []}]
+        import_path = self.write(manifest)
+        catalog = self.folder / 'updated_catalog.sqlite'
+        shutil.copyfile(CATALOG, catalog)
+        with DiskCatalog(catalog).snapshot() as snapshot:
+            original_card = snapshot.object('2_pallas')
+        sbdb = {'name': '(2) Pallas', 'latin': 'Pallas', 'source_id': '2', 'source': 'NASA JPL SBDB',
+                'source_url': 'https://ssd-api.jpl.nasa.gov/sbdb_query.api', 'input_sha256': '3' * 64,
+                'import_owner': 'astroverse:sbdb-asteroids/1', 'adapter_version': 'sbdb-asteroids/1',
+                'normalization_version': 'small-body/1'}
+        edits = [
+            ('presentation', {'description': 'Updated description', 'radius_km': 255.0}, True),
+            ('unattested MPC', {'name': '(2) Pallas', 'source_id': '2'}, False),
+            ('missing input receipt', dict(sbdb, input_sha256=None), False),
+            ('contradictory MPC', dict(sbdb, source_id='1'), False),
+            ('audited MPC', sbdb, True),
+            ('explicit NAIF', {'name': 'Паллада', 'jpl_command': '20000002'}, True),
+            ('contradictory NAIF', dict(sbdb, jpl_command='20000001'), False),
+            ('incompatible parent', dict(sbdb, parent='mars'), False),
+        ]
+        current = self.installed
+        with patch.dict(publication.os.environ, {'ASTROVERSE_SECTOR_PATH': str(catalog)}):
+            for label, attributes, accepted in edits:
+                with self.subTest(label=label):
+                    card = dict(original_card, **attributes)
+                    with sqlite3.connect(catalog) as db:
+                        db.execute("UPDATE objects SET payload=? WHERE id='2_pallas'", (json.dumps(card),))
+                    if accepted:
+                        current, changed = publication.publish(self.root, import_path=import_path)
+                        self.assertEqual(changed, label == 'presentation')
+                        self.assertEqual(current.object('pallas')['card_id'], '2_pallas')
+                    else:
+                        with self.assertRaisesRegex(ValueError, 'card_id 2_pallas does not identify physical body pallas'):
+                            publication.publish(self.root, import_path=import_path)
+                    self.assert_current(current)
+
+    def test_legacy_card_claim_by_another_identity_is_ambiguous(self):
+        manifest = self.staged_source(ADDITIONAL)
+        record, = manifest['records']
+        record['body']['card_id'] = '1_ceres'
+        # Reproduce a release written before card identity checks were added.
+        with patch.object(publication, 'validate_card_binding'):
+            legacy, changed = publication.publish(self.root, import_path=self.write(manifest))
+        self.assertTrue(changed)
+        manifest = self.staged_source()
+        manifest['records'][0]['body']['card_id'] = '1_ceres'
+        with self.assertRaisesRegex(ValueError, 'ambiguous card_id 1_ceres'):
+            publication.publish(self.root, import_path=self.write(manifest))
+        self.assert_current(legacy)
 
     def test_untouched_resource_checked_before_switch_and_on_noop(self):
         body = self.installed.object('hygiea')

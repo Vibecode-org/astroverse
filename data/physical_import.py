@@ -10,6 +10,7 @@ import re
 from urllib.parse import urlsplit
 
 from data.source_registry import MODEL
+from data.sources import JPL_SBDB
 
 
 IMPORT_FORMAT = 'astroverse-physical-import/1'
@@ -20,6 +21,26 @@ SHA256 = re.compile(r'[0-9a-f]{64}\Z')
 MAX_MANIFEST_BYTES = 16 * 1024 * 1024
 MAX_ASSET_BYTES = 64 * 1024 * 1024
 REQUIRED_BODY = {'id', 'target', 'identity_type', 'model_id', 'name', 'kind', 'color', 'parent_id'}
+# The pilot Horizons receipts and the pinned catalog identify these legacy cards.
+# 1_ceres is the numbered SBDB entry for the same center as the curated Ceres card.
+PILOT_CARDS = {
+    'ceres': ('ceres', 20000001, '1', 'dwarf_planet', 'dwarf_planet'),
+    '1_ceres': ('ceres', 20000001, '1', 'dwarf_planet', 'asteroid'),
+    '2_pallas': ('pallas', 20000002, '2', 'asteroid', 'asteroid'),
+    '4_vesta': ('vesta', 20000004, '4', 'asteroid', 'asteroid'),
+    '10_hygiea': ('hygiea', 20000010, '10', 'asteroid', 'asteroid'),
+}
+LEGACY_CARD_IDENTITY_FIELDS = ('id', 'kind', 'scale', 'parent', 'name', 'latin', 'jpl_command',
+                               'source', 'source_id', 'source_url', 'import_owner', 'input_sha256',
+                               'adapter_version', 'normalization_version')
+# Only the audited SBDB adapter and normalization versions establish MPC evidence here.
+SBDB_CARD_PROVENANCE = {
+    'source': JPL_SBDB,
+    'source_url': 'https://ssd-api.jpl.nasa.gov/sbdb_query.api',
+    'import_owner': 'astroverse:sbdb-asteroids/1',
+    'adapter_version': 'sbdb-asteroids/1',
+    'normalization_version': 'small-body/1',
+}
 
 
 def encoded(value):
@@ -126,7 +147,8 @@ def _validate_body(body, coverage, model):
             or not re.fullmatch(r'#[0-9a-fA-F]{6}', body['color'])):
         raise ValueError('invalid body identity')
     for key, pattern in (('parent_id', IDENTITY), ('card_id', CARD_ID)):
-        if body.get(key) is not None and not pattern.fullmatch(body[key]):
+        value = body.get(key)
+        if value is not None and (not isinstance(value, str) or not pattern.fullmatch(value)):
             raise ValueError(f'invalid {key}')
     if body['id'] == body['parent_id']:
         raise ValueError('body is its own parent')
@@ -209,6 +231,62 @@ def add_body(db, body, coverage, audit_id, model):
     db.execute('DELETE FROM source_coverage WHERE body_id=?', (oid,))
     db.executemany('INSERT INTO source_coverage VALUES (?,?,?)', ((oid, start, stop) for start, stop in coverage))
     return oid, ordinal
+
+
+def _matches_legacy_card(bootstrap, card_id, card):
+    row = bootstrap.execute('SELECT payload FROM objects WHERE id=?', (card_id,)).fetchone()
+    if row is None:
+        return False
+    reference = json.loads(row[0])
+    return all(card.get(field) == reference.get(field) for field in LEGACY_CARD_IDENTITY_FIELDS)
+
+
+def _matches_sbdb_card(body, card, mpc):
+    receipt = card.get('input_sha256')
+    return (card.get('kind') == 'asteroid' and card.get('source_id') == mpc
+            and body['identifiers'].get('MPC') == mpc
+            and all(card.get(field) == value for field, value in SBDB_CARD_PROVENANCE.items())
+            and isinstance(receipt, str) and SHA256.fullmatch(receipt) is not None)
+
+
+def validate_card_binding(db, catalog, bootstrap, solar_cards, oid, card_id):
+    """Check a requested card against the resolved physical center and catalog row."""
+    body = json.loads(db.execute('SELECT record FROM source_bodies WHERE id=?', (oid,)).fetchone()[0])
+    card = catalog.object(card_id)
+    if card is None:
+        raise ValueError(f'unknown card_id {card_id} for {oid}')
+    target, kind, parent = body['target'], body['kind'], body['parent_id']
+    card_kind = kind
+    command = card.get('jpl_command')
+    naif_matches = target is not None and command == str(target)
+    if card_id in solar_cards:
+        verified = (solar_cards[card_id] == (oid, target, kind, parent)
+                    and (naif_matches or _matches_legacy_card(bootstrap, card_id, card)))
+    elif card_id in PILOT_CARDS:
+        canonical, naif, mpc, body_kind, card_kind = PILOT_CARDS[card_id]
+        verified = ((oid, target, kind, parent) == (canonical, naif, body_kind, 'sun')
+                    and body['identifiers'].get('MPC', mpc) == mpc
+                    and card.get('source_id') in (None, mpc)
+                    and (naif_matches or _matches_sbdb_card(body, card, mpc)
+                         or _matches_legacy_card(bootstrap, card_id, card)))
+    else:
+        verified = card_id == oid and naif_matches
+    if (not verified or body['identity_type'] != 'body_center' or card.get('id') != card_id
+            or card.get('scale') != 'solar' or card.get('kind') != card_kind or card.get('parent') != parent
+            or (command is not None and command != str(target))):
+        raise ValueError(f'card_id {card_id} does not identify physical body {oid}')
+    owner = db.execute('SELECT body_id FROM source_aliases WHERE alias=?', (card_id,)).fetchone()
+    if owner is not None and owner[0] != oid:
+        raise ValueError(f'ambiguous card_id {card_id} for {oid}')
+
+
+def validate_card_ownership(db, imported_cards):
+    duplicates = db.execute('''SELECT json_extract(record,'$.card_id') FROM source_bodies
+        WHERE json_extract(record,'$.card_id') IS NOT NULL
+        GROUP BY json_extract(record,'$.card_id') HAVING count(*)>1''')
+    for card_id, in duplicates:
+        if card_id in imported_cards:
+            raise ValueError(f'ambiguous card_id {card_id}: multiple physical bodies')
 
 
 def add_visual_sources(db, sources):
