@@ -1,0 +1,470 @@
+{
+  "checked_at": "2026-12-12",
+  "scope": "10.0.1/10.4 • (3) Juno, (5) Astraea",
+  "sources": "data/ephemeris/pilot-belt-provenance.json",
+  "manifest": "data/ephemeris/pilot-add-belt.json",
+  "publication": {
+    "qa_project": "av104-belt",
+    "before": {
+      "database_sha256": "5c03f5d37662a28a8a820c53e7f61b811b6e5e2ac6dab6e9479967095c58ea1e",
+      "format": "astroverse-physical-publication/1",
+      "registry_revision": "56335f1cd1e6c319b62bbe5dabb39fb6fbec4ee7ec6b991f03ffc0e4e93e1493",
+      "temporal_revision": "temporal-physical-6553c41837ac4da6268dac8e0e1b872a87aab528350d2a0d7ad957bd9aad058b"
+    },
+    "after": {
+      "database_sha256": "43c90d336ff203ccaed1abfc4b05b70b17afb815604c11a47b8d6539283d1d4b",
+      "format": "astroverse-physical-publication/1",
+      "registry_revision": "99f7acab446826cb2ba277d3a00697a4cd744e5086f06062a1b3a990fd0d253e",
+      "temporal_revision": "temporal-physical-0b079c6e6e622f8caca629dedaea42e77a545af8b7aba08e836943f572af61bd"
+    },
+    "first_import_changed": true,
+    "repeat_changed": false,
+    "clean_image_install_same_revision": true,
+    "clean_image_repeat_changed": false,
+    "rollback_http": {
+      "registry_revision": "56335f1cd1e6c319b62bbe5dabb39fb6fbec4ee7ec6b991f03ffc0e4e93e1493",
+      "identities": 469,
+      "centers": 467,
+      "stale_pin": 409,
+      "restored_xyz": [
+        "earth",
+        "ceres",
+        "hygiea"
+      ],
+      "absent": [
+        "juno",
+        "astraea"
+      ]
+    },
+    "offline_replay_from_467": {
+      "fixture": "tests/fixtures/physical-before-belt.json",
+      "verified_database_sha256": "43c90d336ff203ccaed1abfc4b05b70b17afb815604c11a47b8d6539283d1d4b",
+      "repeat_changed": false
+    }
+  },
+  "http": {
+    "registry_identities": 471,
+    "registry_centers": 469,
+    "unchanged_centers": 467,
+    "omitted_ids": [
+      "moon-s-2005-s-1",
+      "moon-s-2009-s-1"
+    ],
+    "epochs": {
+      "utc_start": {
+        "at": "2000-01-01T00:00:00+00:00",
+        "evaluated_jd_tdb": 2451544.500742869
+      },
+      "tdb_start": {
+        "jd_tdb": 2451544.5,
+        "evaluated_jd_tdb": 2451544.5
+      },
+      "horizons_2020": {
+        "jd_tdb": 2458849.5,
+        "evaluated_jd_tdb": 2458849.5
+      },
+      "horizons_2026": {
+        "jd_tdb": 2461350.5,
+        "evaluated_jd_tdb": 2461350.5
+      },
+      "horizons_last": {
+        "jd_tdb": 2462502.4999,
+        "evaluated_jd_tdb": 2462502.4999
+      },
+      "selected": {
+        "at": "2024-04-08T18:17:00+00:00",
+        "evaluated_jd_tdb": 2460409.2626063153
+      },
+      "now": {
+        "at": "2026-12-12T20:28:52+00:00",
+        "evaluated_jd_tdb": 2461387.3541803635
+      },
+      "tdb_before_end": {
+        "jd_tdb": 2462502.4999999995,
+        "evaluated_jd_tdb": 2462502.4999999995
+      }
+    },
+    "sectors_per_epoch": {
+      "utc_start": 21,
+      "tdb_start": 21,
+      "horizons_2020": 21,
+      "horizons_2026": 21,
+      "horizons_last": 21,
+      "selected": 21,
+      "now": 21,
+      "tdb_before_end": 21
+    },
+    "dense_boundary": {
+      "utc_start": {
+        "accepted": 16,
+        "first_overflow_radius_km": 916240064.0,
+        "overflow_status": 413
+      },
+      "tdb_start": {
+        "accepted": 16,
+        "first_overflow_radius_km": 916240064.0,
+        "overflow_status": 413
+      },
+      "horizons_2020": {
+        "accepted": 16,
+        "first_overflow_radius_km": 1241126400.0,
+        "overflow_status": 413
+      },
+      "horizons_2026": {
+        "accepted": 16,
+        "first_overflow_radius_km": 1349158528.0,
+        "overflow_status": 413
+      },
+      "horizons_last": {
+        "accepted": 16,
+        "first_overflow_radius_km": 984359616.0,
+        "overflow_status": 413
+      },
+      "selected": {
+        "accepted": 16,
+        "first_overflow_radius_km": 1338767872.0,
+        "overflow_status": 413
+      },
+      "now": {
+        "accepted": 16,
+        "first_overflow_radius_km": 1333994880.0,
+        "overflow_status": 413
+      },
+      "tdb_before_end": {
+        "accepted": 16,
+        "first_overflow_radius_km": 984359616.0,
+        "overflow_status": 413
+      }
+    },
+    "comparison": "Exact equality of prior target, parent, model ID and XYZ across eight epochs. Now uses the same captured UTC in both runs. HTTP 413 triggers recursive subdivision.",
+    "unchanged_vectors": 3736,
+    "baseline": {
+      "horizons_vectors": 100,
+      "max_difference_km": 0.0024205376951503136,
+      "tolerance_km": 1.0,
+      "null_coverage_checks": 6
+    },
+    "new_centers_xyz_km": {
+      "juno": {
+        "utc_start": [
+          55775698.1898043,
+          -455353472.42294353,
+          -87956952.52757932
+        ],
+        "tdb_start": [
+          55774762.60622847,
+          -455353784.3894521,
+          -87956974.56418657
+        ],
+        "horizons_2020": [
+          -426366614.8951027,
+          16012500.00156456,
+          20439862.20968715
+        ],
+        "horizons_2026": [
+          310466451.5518313,
+          -209485168.15435225,
+          -52127721.79283552
+        ],
+        "horizons_last": [
+          -185427566.32447726,
+          -457330834.0343877,
+          -78595606.04279956
+        ],
+        "selected": [
+          -410437066.89422387,
+          60663530.067028,
+          27839878.311212204
+        ],
+        "now": [
+          327470964.3818286,
+          -150322654.64805073,
+          -41686472.35368453
+        ],
+        "tdb_before_end": [
+          -185427450.8634485,
+          -457330870.96106267,
+          -78595617.70116434
+        ]
+      },
+      "astraea": {
+        "utc_start": [
+          -322824492.9943191,
+          -93558026.83992404,
+          -12832547.911586503
+        ],
+        "tdb_start": [
+          -322824675.4557695,
+          -93556759.5767475,
+          -12832094.804968694
+        ],
+        "horizons_2020": [
+          -126199427.4280749,
+          273414001.08315396,
+          103212197.11386794
+        ],
+        "horizons_2026": [
+          435220922.952119,
+          -85259777.42833199,
+          -56697829.495747335
+        ],
+        "horizons_last": [
+          124595401.40067849,
+          -395913607.9200773,
+          -145906721.96242917
+        ],
+        "selected": [
+          -204830092.546204,
+          220888911.62093383,
+          89674889.73481752
+        ],
+        "now": [
+          438050097.6696957,
+          -37483580.94692353,
+          -40192490.824964695
+        ],
+        "tdb_before_end": [
+          124595538.2904676,
+          -395913584.0432314,
+          -145906722.0839048
+        ]
+      }
+    }
+  },
+  "cspice": {
+    "oracle": "CSPICE spkgeo, geometric, J2000, SSB; pinned DE440s + same Horizons kernel",
+    "spiceypy": "8.4.0",
+    "cspice": "CSPICE_N0067",
+    "de440s_sha256": "c1c7feeab882263fc493a9d5a5b2ddd71b54826cdf65d8d17a76126b260a49f2",
+    "tolerance_km": 1e-06,
+    "absolute_uncertainty": null,
+    "method": "SPK descriptor, record and eight-day bucket edges with adjacent binary64 JD, plus grid. Both XYZ within computed boxes. SQLite R-tree must contain the full computed boxes.",
+    "added": [
+      {
+        "body": "juno",
+        "target": 20000003,
+        "sha256": "b7699cf04b46440beaa8b5a7db3f5b64676d1f54a82fab179afd81622dc31405",
+        "solution": "Horizons_SPK:JPL#144",
+        "tested_tdb_interval": [
+          2451544.5,
+          2462502.5
+        ],
+        "native_tdb_interval": [
+          2451544.5,
+          2462502.5
+        ],
+        "descriptor_seams": [
+          2457994.5
+        ],
+        "descriptor_seam_step_km": [
+          0.0013152232167104514
+        ],
+        "vectors": 7359,
+        "max_error_km": 6.143906154658885e-08,
+        "envelope_pass": true,
+        "sqlite_windows": 1370,
+        "http": {
+          "raw_tdb_http_vectors": 7,
+          "max_tdb_http_error_km": 0.0,
+          "utc_boundary_requests": 4,
+          "unsupported_tdb_requests": 2,
+          "spatial_boundary_cases": 14,
+          "true_membership_forward_and_back": [
+            false,
+            true,
+            true,
+            true,
+            false,
+            false,
+            true,
+            true,
+            true,
+            false
+          ],
+          "candidate_membership_forward_and_back": [
+            false,
+            true,
+            true,
+            true,
+            false,
+            false,
+            true,
+            true,
+            true,
+            false
+          ],
+          "registry_revision": "99f7acab446826cb2ba277d3a00697a4cd744e5086f06062a1b3a990fd0d253e"
+        }
+      },
+      {
+        "body": "astraea",
+        "target": 20000005,
+        "sha256": "06c4dba87b675771d0a5efa7b61fb5ac3ac2216aaab6969b5a322f5a1cb9dfbf",
+        "solution": "Horizons_SPK:JPL#147",
+        "tested_tdb_interval": [
+          2451544.5,
+          2462502.5
+        ],
+        "native_tdb_interval": [
+          2451544.5,
+          2462502.5
+        ],
+        "descriptor_seams": [
+          2457813.5
+        ],
+        "descriptor_seam_step_km": [
+          0.001423151646289874
+        ],
+        "vectors": 7410,
+        "max_error_km": 6.143906154658885e-08,
+        "envelope_pass": true,
+        "sqlite_windows": 1370,
+        "http": {
+          "raw_tdb_http_vectors": 7,
+          "max_tdb_http_error_km": 0.0,
+          "utc_boundary_requests": 4,
+          "unsupported_tdb_requests": 2,
+          "spatial_boundary_cases": 14,
+          "true_membership_forward_and_back": [
+            false,
+            true,
+            true,
+            true,
+            false,
+            false,
+            true,
+            true,
+            true,
+            false
+          ],
+          "candidate_membership_forward_and_back": [
+            false,
+            true,
+            true,
+            true,
+            false,
+            false,
+            true,
+            true,
+            true,
+            false
+          ],
+          "registry_revision": "99f7acab446826cb2ba277d3a00697a4cd744e5086f06062a1b3a990fd0d253e"
+        }
+      }
+    ]
+  },
+  "chrome": {
+    "user_agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/158.0.0.0 Safari/537.36",
+    "webgl": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (LLVM 10.0.0) (0x0000C0DE)), SwiftShader driver)",
+    "viewport": [
+      1440,
+      1000
+    ],
+    "checks": [
+      "Startup loads the first registry page and requests resident visual records by revision",
+      "Overview retains the nine sky references and returns to the focused local frame",
+      "Russian Titan alias opens the legacy card and focuses the verified physical moon",
+      "juno: alias, card, focus, selected date and Now agree with positions/1",
+      "astraea: alias, card, focus, selected date and Now agree with positions/1",
+      "ceres: alias, card, focus, selected date and Now agree with positions/1",
+      "pallas: alias, card, focus, selected date and Now agree with positions/1",
+      "vesta: alias, card, focus, selected date and Now agree with positions/1",
+      "hygiea: alias, card, focus, selected date and Now agree with positions/1",
+      "Centered WebGL picking selects the same canonical Ceres and keeps its legacy card",
+      "Ceres and Jupiter transition on one WebGL renderer with evicted detail resources",
+      "Reverse playback and Now submit new Ceres positions at the displayed instant",
+      "Real HTTP 409 on a stale sector pin triggers discovery and a coherent successor frame",
+      "Teardown frees geometry, textures and slots without uncaught JavaScript errors"
+    ],
+    "vs_positions_1": "Exact frame XYZ, focus origin and timestamp. Card XYZ rounded to 0.001 km.",
+    "samples": {
+      "juno": {
+        "card": {
+          "title": "Юнона",
+          "card_id": "3_juno",
+          "target": 20000003
+        },
+        "at": "2020-04-05T12:00:01+00:00",
+        "position": [
+          -443669225.4753668,
+          -114966906.37163663,
+          -3490841.866507843
+        ],
+        "origin": [
+          -443669225.4753668,
+          -114966906.37163663,
+          -3490841.866507843
+        ],
+        "radius_km": 123.298,
+        "renderer_unchanged": true,
+        "canvases": 1
+      },
+      "astraea": {
+        "card": {
+          "title": "Астрея",
+          "card_id": "5_astraea",
+          "target": 20000005
+        },
+        "at": "2020-04-05T12:00:01+00:00",
+        "position": [
+          -262534035.4305485,
+          155351437.50789127,
+          70431684.4207598
+        ],
+        "origin": [
+          -262534035.4305485,
+          155351437.50789127,
+          70431684.4207598
+        ],
+        "radius_km": 53.3495,
+        "renderer_unchanged": true,
+        "canvases": 1
+      }
+    },
+    "now_samples": {
+      "juno": {
+        "card": {
+          "title": "Юнона",
+          "card_id": "3_juno",
+          "target": 20000003
+        },
+        "at": "2026-12-12T20:32:09.026000+00:00",
+        "position": [
+          327471745.9199374,
+          -150318851.89593807,
+          -41685788.62367488
+        ],
+        "origin": [
+          327471745.9199374,
+          -150318851.89593807,
+          -41685788.62367488
+        ],
+        "radius_km": 123.298,
+        "renderer_unchanged": true,
+        "canvases": 1
+      },
+      "astraea": {
+        "card": {
+          "title": "Астрея",
+          "card_id": "5_astraea",
+          "target": 20000005
+        },
+        "at": "2026-12-12T20:32:10.628000+00:00",
+        "position": [
+          438050063.4371304,
+          -37480575.32664433,
+          -40191439.35979195
+        ],
+        "origin": [
+          438050063.4371304,
+          -37480575.32664433,
+          -40191439.35979195
+        ],
+        "radius_km": 53.3495,
+        "renderer_unchanged": true,
+        "canvases": 1
+      }
+    }
+  }
+}

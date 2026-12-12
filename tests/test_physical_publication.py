@@ -25,6 +25,7 @@ INPUTS = publication.ASSET_ROOT / 'data' / 'ephemeris'
 ORIGINAL = INPUTS / 'pilot.json'
 UPDATED = INPUTS / 'pilot-update-ceres.json'
 ADDITIONAL = INPUTS / 'pilot-add-hygiea.json'
+BELT = INPUTS / 'pilot-add-belt.json'
 CATALOG = publication.ASSET_ROOT / 'data' / 'bootstrap' / 'catalog.sqlite'
 
 
@@ -77,7 +78,7 @@ class PhysicalPublicationTest(unittest.TestCase):
         catalogue.write_bytes(b'existing catalog volume bytes')
         self.assertEqual(publication.ensure_publication(self.root).path, self.installed.path)
         self.assertEqual(catalogue.read_bytes(), b'existing catalog volume bytes')
-        self.assertEqual(len(self.installed.targets), 467)
+        self.assertEqual(len(self.installed.targets), 469)
         self.assertEqual(list(self.installed.targets)[:463], list(REGISTRY.targets))
         self.assertEqual(self.installed.targets['ceres'], 20000001)
         self.assertEqual(self.installed.resolve(' (1) CERES '), 'ceres')
@@ -89,8 +90,8 @@ class PhysicalPublicationTest(unittest.TestCase):
         self.assertEqual(self.installed.object('earth')['card_id'], 'earth')
         self.assertEqual(self.installed.object('moon-saturn-vi')['card_id'], 'titan')
         first = self.installed.page(limit=10)
-        self.assertEqual(first['position_total'], 467)
-        self.assertEqual(first['total'], 469)
+        self.assertEqual(first['position_total'], 469)
+        self.assertEqual(first['total'], 471)
         second = self.installed.page(first['next_offset'], limit=10)
         self.assertFalse({row['id'] for row in first['objects']} & {row['id'] for row in second['objects']})
         self.assertEqual(self.installed.page(q='1_ceres')['objects'][0]['id'], 'ceres')
@@ -111,19 +112,55 @@ class PhysicalPublicationTest(unittest.TestCase):
         self.assertEqual([row['id'] for row in visuals['objects']], ['ceres', 'pallas', 'saturn'])
         self.assertEqual(visuals['objects'][0]['size']['mean_radius_km'], 469.7)
         with self.installed.connection() as db:
-            self.assertEqual(db.execute('SELECT count(*) FROM sectors').fetchone()[0], 19)
-            self.assertEqual(db.execute('SELECT count(*) FROM source_audits').fetchone()[0], 5)
+            self.assertEqual(db.execute('SELECT count(*) FROM sectors').fetchone()[0], 21)
+            self.assertEqual(db.execute('SELECT count(*) FROM source_audits').fetchone()[0], 6)
         with self.assertRaises(KeyError):
             self.installed.model('missing')
         with self.assertRaises(KeyError):
             self.installed.targets['moon-s-2009-s-1']
+
+    def test_belt_increment_matches_shipped_registry_and_temporal_revision(self):
+        pointer = json.loads((Path(__file__).parent / 'fixtures/physical-before-belt.json').read_bytes())
+        baseline = publication._database_path(publication.BOOTSTRAP_ROOT, pointer)
+        shutil.copyfile(baseline, publication._database_path(self.root, pointer))
+        publication._write_pointer(self.root, pointer)
+        before = publication.open_publication(self.root)
+        self.assertEqual(len(before.targets), 467)
+        expanded, changed = publication.publish(self.root, import_path=BELT, expected_revision=before.revision)
+        self.assertTrue(changed)
+        self.assertEqual(expanded.revision, self.original.revision)
+        self.assertEqual(expanded.metadata['temporal_revision'], self.original.metadata['temporal_revision'])
+        self.assertIsNone(before.object('juno'))
+        same, changed = publication.publish(self.root, import_path=BELT, expected_revision=expanded.revision)
+        self.assertFalse(changed)
+        self.assertEqual(same.path, expanded.path)
+
+    def test_belt_identity_and_noop_even_with_reordered_identifiers(self):
+        manifest = self.staged_source(BELT)
+        for record in manifest['records']:
+            body = record['body']
+            oid = body['id']
+            self.assertEqual(self.installed.resolve(body['card_id']), oid)
+            self.assertEqual(self.installed.object(oid)['card_id'], body['card_id'])
+            self.assertEqual(self.installed.coverage_at(oid, TDB_START), (TDB_START, TDB_STOP))
+            self.assertEqual(self.installed.visual(oid)['size'], record['visual']['size'])
+            body['identifiers'] = dict(reversed(body['identifiers'].items()))
+        same, changed = publication.publish(self.root, import_path=self.write(manifest))
+        self.assertFalse(changed)
+        self.assertEqual(same.path, self.installed.path)
+        manifest['records'][0]['body']['card_id'] = '5_astraea'
+        with self.assertRaisesRegex(ValueError, 'card_id 5_astraea does not identify physical body juno'):
+            publication.publish(self.root, import_path=self.write(manifest))
+        self.assert_current(self.installed)
+        with self.assertRaisesRegex(ValueError, 'ambiguous pilot card identity'):
+            publication._pilot_card_crosswalk({'3_juno': None})
 
     def test_update_pinned_reader_noop_and_two_concurrent_cas_writers(self):
         old = self.installed
         old_model = old.model(old.object('ceres')['model_id'])
         with old.connection() as reader:
             reader.execute('BEGIN')
-            self.assertEqual(reader.execute('SELECT count(*) FROM bodies').fetchone()[0], 467)
+            self.assertEqual(reader.execute('SELECT count(*) FROM bodies').fetchone()[0], 469)
 
             def write_active():
                 return publication.publish(self.root, import_path=ORIGINAL, expected_revision=old.revision)
@@ -140,7 +177,7 @@ class PhysicalPublicationTest(unittest.TestCase):
             updated, changed = outcomes[0]
             self.assertTrue(changed)
             self.assertNotEqual(old.revision, updated.revision)
-            self.assertEqual(reader.execute('SELECT count(*) FROM bodies').fetchone()[0], 467)
+            self.assertEqual(reader.execute('SELECT count(*) FROM bodies').fetchone()[0], 469)
             self.assertEqual(old.model(old.object('ceres')['model_id']), old_model)
         new_model = updated.model(updated.object('ceres')['model_id'])
         self.assertNotEqual(new_model['sha256'], old_model['sha256'])
@@ -240,7 +277,7 @@ class PhysicalPublicationTest(unittest.TestCase):
                 target = self.write(manifest)
                 updated, changed = publication.publish(self.root, import_path=target, expected_revision=current.revision)
                 self.assertTrue(changed)
-                self.assertEqual(updated.metadata['identity_count'], 469)
+                self.assertEqual(updated.metadata['identity_count'], 471)
                 self.assertEqual(updated.resolve('candidate-ceres'), 'ceres')
                 result = client.get('/api/sources/v1/objects', params={'q': 'candidate-ceres', 'revision': updated.revision})
                 self.assertEqual(result.status_code, 200)
@@ -390,7 +427,7 @@ class PhysicalPublicationTest(unittest.TestCase):
         record['coverage'] = [[TDB_START + 4, TDB_START + 6], [TDB_START + 7, TDB_START + 20]]
         result, changed = publication.publish(self.root, import_path=self.write(manifest))
         self.assertTrue(changed)
-        self.assertEqual(len(result.targets), 467)
+        self.assertEqual(len(result.targets), 469)
         self.assertEqual(result.resolve('test-hygiea-reimport'), 'hygiea')
         for jd, covered in ((TDB_START + 3, False), (TDB_START + 4, True), (TDB_START + 6, False),
                             (TDB_START + 7, True), (TDB_START + 19, True), (TDB_START + 20, False)):
@@ -406,7 +443,7 @@ class PhysicalPublicationTest(unittest.TestCase):
         result, changed = publication.publish(self.root, import_path=self.write(manifest))
         self.assertTrue(changed)
         self.assertIsNotNone(result.object('hygiea'))
-        self.assertEqual(len(result.targets), 466)
+        self.assertEqual(len(result.targets), 468)
         self.assertIsNone(result.visual('hygiea'))
         self.assertIsNone(result.coverage_at('hygiea', TDB_START + 7))
 
@@ -458,7 +495,7 @@ class PhysicalPublicationTest(unittest.TestCase):
         self.assertTrue(changed)
         self.assertEqual(updated.object(oid)['target'], 65871)
         self.assertIsNone(updated.object(oid)['model_id'])
-        self.assertEqual(len(updated.targets), 467)
+        self.assertEqual(len(updated.targets), 469)
         body.update(target=65872, identifiers={'IAUC': '9091', 'NAIF': '65872'})
         with self.assertRaisesRegex(ValueError, 'change the confirmed center'):
             publication.publish(self.root, import_path=self.write(manifest))

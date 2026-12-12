@@ -1,4 +1,4 @@
-# DE440s asset
+# Offline ephemeris assets
 
 [de440s.bsp](https://naif.jpl.nasa.gov/pub/naif/generic_kernels/spk/planets/de440s.bsp)
 is retained verbatim in Docker; verified offline at runtime, no download.
@@ -6,17 +6,17 @@ SHA-256: `c1c7feeab882263fc493a9d5a5b2ddd71b54826cdf65d8d17a76126b260a49f2`.
 Attribution: [Park et al., AJ 161:105 (2021)](https://ssd.jpl.nasa.gov/doc/de440_de441.html);
 [JPL use guidance](https://www.jpl.nasa.gov/jpl-image-use-policy/).
 
-Opt-in centers 10/399/301/199/299; explicit body segments 1→199, 2→299,
-no barycenter substitution. Geometric ICRF XYZ, SSB, km, TDB, corrections NONE;
-source_epoch/absolute accuracy null. [API contract](../../docs/COORDINATES.md),
-[Horizons evidence](../../docs/SOURCES.md).
+The five DE440s centers are Sun 10, Earth 399, Moon 301, Mercury 199 and Venus
+299. Mercury and Venus use the explicit body segments 1→199 and 2→299.
+[API contract](../../docs/COORDINATES.md) · [Horizons evidence](../../docs/SOURCES.md)
 
-The offline solar release uses `solar-registry.sqlite` and 19 additional
+The solar baseline uses `solar-registry.sqlite` and 19 additional
 `solar-*.bsp` assets delivered through Git LFS. Run `git lfs pull` after updating
-an existing checkout. The registry is the bounded source of body identities,
-physical parents, explicit segment chains and per-model SHA-256 pins. Ordinary
-Docker startup validates and indexes those assets offline. Five earlier
-centers continue to use the DE440s file above.
+an existing checkout. The baseline pins body identities, physical parents,
+segment chains and model SHA-256 hashes. The ordinary Docker image includes
+these assets and the active bootstrap in `data/physical`. Startup opens the
+published SQLite revision from the runtime volume.
+[Offline startup and publication](../../docs/STARTUP.md#публикация-физических-моделей)
 
 The release report records original NASA/JPL source URLs, exact extracted
 byte ranges, checksums, the JUP365 barycenter segment used for JUP347 and
@@ -24,22 +24,25 @@ the unchanged SAT480 asset. [Publication evidence](../../docs/reports/solar_syst
 
 ## Horizons small-body kernels
 
-The source audit of 2026-11-26 selected Ceres (JPL#48, NAIF 20000001),
-Pallas (JPL#74, 20000002), Vesta (JPL#36, 20000004) and Hygiea (JPL#129,
-20000010). The three import manifests describe the initial publication,
-the Hygiea addition and the wider Ceres SPK resource. The replacement
-Ceres resource uses the same orbit solution JPL#48. Its native TDB coverage
-extends from 1999-01-01 through 2032-01-01. The publication uses the API
-interval for all four objects.
+The 2026-11-26 source audit selected Ceres (JPL#48, NAIF 20000001), Pallas
+(JPL#74, 20000002), Vesta (JPL#36, 20000004) and Hygiea (JPL#129, 20000010).
+All four cover the API interval. The current Ceres asset retains JPL#48 and
+has native TDB coverage from 1999-01-01 through 2032-01-01.
 
-The kernels encode Sun-relative positions in km, NAIF frame 1 (J2000/ICRF)
-and TDB seconds. The downloaded solutions use DE441 for the Sun. Astroverse
-adds the Sun state from the pinned DE440s to produce geometric ICRF/SSB
-positions. CSPICE independently evaluated the same compound chain.
-Absolute trajectory uncertainty remains unknown. The receipt includes
-raw and installed hashes, descriptor intervals and the exact source URLs.
-The installed copies clear the requester field in the DAF comments and
-preserve the scientific records and descriptors byte for byte.
+On 2026-12-12, [JPL SBDB and Horizons](pilot-belt-provenance.json) confirmed
+(3) Juno (NAIF 20000003, JPL#144) and (5) Astraea (20000005, JPL#147).
+Both main-belt kernels span JD 2451544.5–2462502.5 TDB. The
+[import](pilot-add-belt.json) uses the [audited card links](pilot-card-identities.json).
+[Acceptance](../../docs/reports/pilot_belt.json)
+
+The type 21 kernels encode Sun-relative positions in km, NAIF frame 1
+(J2000/ICRF) and TDB seconds. The Horizons solutions use DE441 for the Sun.
+Astroverse adds the pinned DE440s Sun state to produce geometric ICRF/SSB
+positions. CSPICE independently evaluated that compound chain. Absolute
+trajectory uncertainty remains unknown. The receipt records the raw and
+installed hashes, descriptor intervals and exact source URLs. The installed
+copies clear the DAF requester field and preserve scientific records and
+descriptors byte for byte.
 [Horizons API](https://ssd-api.jpl.nasa.gov/doc/horizons.html#spk) ·
 [NAIF SPK format](https://naif.jpl.nasa.gov/pub/naif/toolkit_docs/C/req/spk.html) ·
 [Source receipt](pilot-provenance.json) ·

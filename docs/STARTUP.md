@@ -41,28 +41,20 @@ make unit ARGS='run --rm unit python -m data.bootstrap_catalog prepare data/cata
 Закреплённый remote-режим и явно указанный старый временной индекс сохраняют
 свой путь поставки.
 
-Отдельная команда получает SPK по проверенной записи источника. Пример
-обновления актива Цереры с сохранением номера орбитального решения JPL:
+Подготовьте `/tmp/ceres-candidate` по инструкции к SPK Цереры. В ней
+закреплено решение JPL#48. [Подготовка кандидата](../data/ephemeris/README.md#horizons-small-body-kernels)
 
-```bash
-python -m tests.prepare_horizons_spk --template data/ephemeris/pilot.json \
-  --body ceres --start 1999-01-01 --stop 2032-01-01 \
-  --output /tmp/ceres-candidate --expect-solution 'Horizons_SPK:JPL#48'
-```
-
-В шаблоне новой записи указываются подтверждённые NAIF/MPC, родитель, алиасы,
-цепочка SPK и интервалы покрытия. Установленный образ включает локальные
-кандидаты `pilot.json`, `pilot-add-hygiea.json` и `pilot-update-ceres.json`
-для воспроизведения без сети. Подготовка неизвестного значения сохраняет
-`null`. Отсутствующие записи не меняются. Убрать модель выбранного тела
-можно явной записью с `model: null`, `body.model_id: null`, пустым coverage
-и без `chain`. Карточка и подтверждённые идентификаторы сохраняются.
+В новой записи укажите подтверждённые NAIF/MPC, родителя, алиасы, цепочку SPK
+и интервалы покрытия. Неизвестные значения сохраняются как `null`. Записи
+вне манифеста сохраняются. Чтобы убрать модель и сохранить карточку с
+подтверждёнными идентификаторами, задайте `model: null`, `body.model_id: null`,
+пустой `coverage` и опустите `chain`.
 
 Указывайте `card_id` только для проверенной связи. Writer разрешает
 каноническое тело по подтверждённым идентификаторам и проверяет существование
 карточки в выбранной SQLite. Он читает согласованный снимок через тот же
 reader, что и API, с учётом зафиксированных изменений в WAL. Связь из
-проверенной таблицы соответствий допустима, если поля идентичности и
+[проверенной таблицы малых тел](../data/ephemeris/pilot-card-identities.json) допустима, если поля идентичности и
 происхождения в карточке совпадают с закреплённой поставкой.
 Альтернативное доказательство даёт числовой
 NAIF-идентификатор с совпадающим ID или подтверждённый MPC-номер пилотного
@@ -84,8 +76,10 @@ docker compose run --rm --no-deps -w /app backend \
 ```
 
 `previous_revision` берётся из поля `registry_revision` первого `verify`.
-В изолированном окружении с backend-зависимостями и закреплёнными ресурсами
-воспроизведите первую публикацию, добавление Гигеи и обновление Цереры:
+Для воспроизведения импорта с нуля нужны backend-зависимости и пустой
+каталог. Все четыре манифеста и закреплённые ресурсы входят в образ.
+Для обновления тома с 467 центрами достаточно последнего импорта
+с `--expect-revision` по схеме выше.
 
 ```bash
 python -m data.real_temporal build /tmp/solar-baseline.sqlite
@@ -95,6 +89,8 @@ python -m data.physical_publication --root /tmp/physical-replay publish \
   --import data/ephemeris/pilot-add-hygiea.json
 python -m data.physical_publication --root /tmp/physical-replay publish \
   --import data/ephemeris/pilot-update-ceres.json
+python -m data.physical_publication --root /tmp/physical-replay publish \
+  --import data/ephemeris/pilot-add-belt.json
 ```
 
 Повтор последнего вызова сообщает `changed: false`. Для нового тела
@@ -102,11 +98,10 @@ python -m data.physical_publication --root /tmp/physical-replay publish \
 `install --bootstrap /path` устанавливает сразу готовый комплект.
 Сборка production-образа проверяет этот комплект и включает его в поставку CI.
 
-Writer под блокировкой проверяет БД и SPK, выполняет fsync и атомарно заменяет
-`CURRENT`. Сбой до замены сохраняет активную ревизию. Успешное завершение
-после замены требует fsync каталога. Старые файлы и ресурсы остаются на диске
-для текущих читателей. Для резервного копирования сохраняйте каталог
-`physical`, базовые BSP образа и версию приложения. [Комплект ревизии](PHYSICAL_STREAMING.md)
+Под блокировкой writer проверяет БД и SPK, выполняет fsync, атомарно заменяет
+`CURRENT` и синхронизирует каталог. Сбой до замены сохраняет активную ревизию.
+Резервная копия включает каталог `physical`, базовые BSP образа и версию
+приложения. [Комплект ревизии и открытые readers](PHYSICAL_STREAMING.md#публикация-и-кадр)
 
 ## Backup и restore рабочей публикации
 
@@ -150,9 +145,8 @@ docker compose run --rm --no-deps -w /app \
 проверяет копию до atomic rename; байты и исходник сохраняются. Удалённый слой
 контейнера восстановить нельзя. Перед запуском убрать старый путь из `.env` /overrides;
 выбрать `offline` либо `published` с новым persistent path.
-Копию хранить до проверки. Если остался только JSON —
-явно подготовить кандидат: `python -m backend.prepare_runtime SOURCE TARGET`;
-startup его не ищет, несовместимую schema не перестраивает.
+Храните копию до проверки. Если остался только JSON, явно подготовьте
+кандидат. [Команда подготовки SQLite](SECTORS.md#подготовка-и-публикация)
 
 Обновления/лимиты — [SECTORS](SECTORS.md). Проверки, замеры и acceptance-команды —
 [TEST_COVERAGE](TEST_COVERAGE.md), [tests/README](../tests/README.md).

@@ -1,0 +1,205 @@
+{
+  "format": "astroverse-physical-import/1",
+  "source": {
+    "checked_at": "2026-12-12",
+    "inventory_url": "https://ssd-api.jpl.nasa.gov/doc/horizons.html",
+    "selection": "Numbered main-belt asteroids (3) Juno and (5) Astraea. Horizons heliocentric SPK type 21 covers 2000-01-01 to 2030-01-01 TDB for both targets.",
+    "gaps": []
+  },
+  "records": [
+    {
+      "body": {
+        "id": "juno",
+        "name": "Юнона",
+        "kind": "asteroid",
+        "color": "#8f8b85",
+        "target": 20000003,
+        "identity_type": "body_center",
+        "parent_id": "sun",
+        "model_id": "jpl-horizons-juno",
+        "chain": [
+          [
+            0,
+            10
+          ],
+          [
+            10,
+            20000003
+          ]
+        ],
+        "aliases": [
+          "Juno",
+          "3 Juno",
+          "(3) Juno",
+          "3_juno",
+          "A804 RA"
+        ],
+        "identifiers": {
+          "NAIF": "20000003",
+          "MPC": "3"
+        },
+        "card_id": "3_juno"
+      },
+      "model": {
+        "id": "jpl-horizons-juno",
+        "provider": "NASA/JPL",
+        "model": "Horizons JPL#144, heliocentric SPK type 21 + DE440s Sun",
+        "provider_revision": "Horizons_SPK:JPL#144",
+        "revision": "horizons-spk21-de440s-b7699cf04b46440b",
+        "solver": "jpl-spk-chain",
+        "source": "NASA/JPL Horizons SPK JPL#144",
+        "source_url": "https://ssd.jpl.nasa.gov/api/horizons.api?format=json&COMMAND=%273%3B%27&EPHEM_TYPE=SPK&START_TIME=%272000-01-01%27&STOP_TIME=%272030-01-01%27&OBJ_DATA=NO",
+        "asset": "pilot-juno.bsp",
+        "sha256": "b7699cf04b46440beaa8b5a7db3f5b64676d1f54a82fab179afd81622dc31405",
+        "axes": "right-handed equatorial XYZ, NAIF frame 1 (J2000/ICRF)",
+        "reference_system": "ICRF",
+        "origin": "solar_system_barycenter",
+        "unit": "km",
+        "identity_namespace": "NAIF",
+        "time_scale": "TDB",
+        "utc_interval": [
+          "2000-01-01T00:00:00+00:00",
+          "2027-06-28T00:00:00+00:00"
+        ],
+        "tdb_jd_interval": [
+          2451544.5,
+          2462502.5
+        ],
+        "interval_end": "exclusive",
+        "source_epoch": null,
+        "source_epoch_status": "time-dependent ephemeris, not a catalog epoch",
+        "accuracy": null,
+        "accuracy_status": "absolute trajectory uncertainty is not included in the kernel",
+        "chain_assets": [
+          "jpl-de440s",
+          null
+        ]
+      },
+      "coverage": [
+        [
+          2451544.5,
+          2462502.5
+        ]
+      ],
+      "visual": {
+        "id": "juno",
+        "target": 20000003,
+        "shape": null,
+        "size": {
+          "mean_radius_km": 123.298,
+          "source_id": "horizons-juno-physical"
+        },
+        "orientation": null,
+        "surface": null,
+        "photometry": null
+      }
+    },
+    {
+      "body": {
+        "id": "astraea",
+        "name": "Астрея",
+        "kind": "asteroid",
+        "color": "#8f8b85",
+        "target": 20000005,
+        "identity_type": "body_center",
+        "parent_id": "sun",
+        "model_id": "jpl-horizons-astraea",
+        "chain": [
+          [
+            0,
+            10
+          ],
+          [
+            10,
+            20000005
+          ]
+        ],
+        "aliases": [
+          "Astraea",
+          "5 Astraea",
+          "(5) Astraea",
+          "5_astraea",
+          "A845 XA"
+        ],
+        "identifiers": {
+          "NAIF": "20000005",
+          "MPC": "5"
+        },
+        "card_id": "5_astraea"
+      },
+      "model": {
+        "id": "jpl-horizons-astraea",
+        "provider": "NASA/JPL",
+        "model": "Horizons JPL#147, heliocentric SPK type 21 + DE440s Sun",
+        "provider_revision": "Horizons_SPK:JPL#147",
+        "revision": "horizons-spk21-de440s-06c4dba87b675771",
+        "solver": "jpl-spk-chain",
+        "source": "NASA/JPL Horizons SPK JPL#147",
+        "source_url": "https://ssd.jpl.nasa.gov/api/horizons.api?format=json&COMMAND=%275%3B%27&EPHEM_TYPE=SPK&START_TIME=%272000-01-01%27&STOP_TIME=%272030-01-01%27&OBJ_DATA=NO",
+        "asset": "pilot-astraea.bsp",
+        "sha256": "06c4dba87b675771d0a5efa7b61fb5ac3ac2216aaab6969b5a322f5a1cb9dfbf",
+        "axes": "right-handed equatorial XYZ, NAIF frame 1 (J2000/ICRF)",
+        "reference_system": "ICRF",
+        "origin": "solar_system_barycenter",
+        "unit": "km",
+        "identity_namespace": "NAIF",
+        "time_scale": "TDB",
+        "utc_interval": [
+          "2000-01-01T00:00:00+00:00",
+          "2027-06-28T00:00:00+00:00"
+        ],
+        "tdb_jd_interval": [
+          2451544.5,
+          2462502.5
+        ],
+        "interval_end": "exclusive",
+        "source_epoch": null,
+        "source_epoch_status": "time-dependent ephemeris, not a catalog epoch",
+        "accuracy": null,
+        "accuracy_status": "absolute trajectory uncertainty is not included in the kernel",
+        "chain_assets": [
+          "jpl-de440s",
+          null
+        ]
+      },
+      "coverage": [
+        [
+          2451544.5,
+          2462502.5
+        ]
+      ],
+      "visual": {
+        "id": "astraea",
+        "target": 20000005,
+        "shape": null,
+        "size": {
+          "mean_radius_km": 53.3495,
+          "source_id": "horizons-astraea-physical"
+        },
+        "orientation": null,
+        "surface": null,
+        "photometry": null
+      }
+    }
+  ],
+  "visual_sources": [
+    {
+      "id": "horizons-juno-physical",
+      "title": "NASA/JPL Horizons (3) Juno physical parameters",
+      "url": "https://ssd.jpl.nasa.gov/api/horizons.api?format=json&COMMAND=%273%3B%27&EPHEM_TYPE=SPK&START_TIME=%272000-01-01%27&STOP_TIME=%272030-01-01%27&OBJ_DATA=NO",
+      "revision": "Horizons_SPK:JPL#144",
+      "sha256": "b7699cf04b46440beaa8b5a7db3f5b64676d1f54a82fab179afd81622dc31405",
+      "notes": "RAD in km from the Horizons SPK source comments. Only the radius is used for this visual model.",
+      "license": null
+    },
+    {
+      "id": "horizons-astraea-physical",
+      "title": "NASA/JPL Horizons (5) Astraea physical parameters",
+      "url": "https://ssd.jpl.nasa.gov/api/horizons.api?format=json&COMMAND=%275%3B%27&EPHEM_TYPE=SPK&START_TIME=%272000-01-01%27&STOP_TIME=%272030-01-01%27&OBJ_DATA=NO",
+      "revision": "Horizons_SPK:JPL#147",
+      "sha256": "06c4dba87b675771d0a5efa7b61fb5ac3ac2216aaab6969b5a322f5a1cb9dfbf",
+      "notes": "RAD in km from the Horizons SPK source comments. Only the radius is used for this visual model.",
+      "license": null
+    }
+  ]
+}

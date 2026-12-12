@@ -13,11 +13,9 @@ make unit ARGS='run --rm unit python -m unittest tests.test_catalog_backup -v'
 # Из frontend/: npm ci; npm run test:coverage; npm run build
 ```
 
-Unit image содержит fixtures; production — код/config/BSP/pinned SQLite без полного
-каталожного JSON. Unit без рабочего volume. CI:
-`make coverage`, frontend thresholds statements/lines/functions/branches ≥95/96/96/85.
-Runtime one-offs: `-w /app`; `uvicorn` запускает подготовку API.
-`unittest` не собирает `smoke_*.py`.
+Unit-контейнер читает fixtures из тестового образа и запускается без рабочего
+тома. `unittest` не собирает `smoke_*.py`. Для runtime one-offs используйте `-w /app` и команду без `uvicorn`.
+[Пороги CI](../docs/TEST_COVERAGE.md)
 
 ## Тестовые сцены
 
@@ -28,31 +26,34 @@ make scene SCENE=legacy         # подготовит отдельную legacy
 make scene-down                # остановить сцену, сохранить test volumes
 ```
 
-http://localhost:5174 (legacy: `/?scene=legacy`). `SCENE` выбирает один сценарий,
-останавливая прежний; порт — `ASTROVERSE_TEST_PORT`. Проекты `astroverse-tests`, `astroverse-scene`,
-`astroverse-acceptance` изолированы от обычного приложения; штатные down сохраняют
-volumes. Основной compose не переключается, synthetic данные не получает.
+Сцена на http://localhost:5174, порт задаёт `ASTROVERSE_TEST_PORT`. `SCENE`
+меняет активный тестовый сценарий, `scene-down` сохраняет тестовые тома.
+Проекты `astroverse-tests`, `astroverse-scene` и `astroverse-acceptance`
+изолированы от обычного :5173.
 
 ## Chrome / HTTP / численные проверки
 
-Нужны системный Chrome и установленный Chrome DevTools MCP. Обычная сцена:
+Нужны системный Chrome и Chrome DevTools MCP. Для штатной физической сцены
+используйте [проверки постраничного реестра](#disk-physical-registry).
 
 ```bash
-python3 tests/browser_physical_registry_mcp.py --body ceres --body pallas --body vesta --body hygiea --report /tmp/pilot-chrome.json
 python3 tests/browser_mcp.py --catalog 3471 --report /tmp/astroverse-legacy.json
 python3 tests/browser_depth_mcp.py --report /tmp/astroverse-depth.json
 ```
 
-Исторические сценарии `browser_physical_mcp.py`, `browser_navigation_mcp.py`
-и `browser_stellar_sky_mcp.py` со штатным базовым URL ожидают публикации с
-фиксированным числом центров в обзоре. Для постраничного штатного реестра
-используйте `browser_physical_registry_mcp.py`.
-Остальные runners: `browser_lod_mcp.py` (picking/Retina/hysteresis),
-`browser_positions_recovery_mcp.py` (409/errors), `browser_latency_mcp.py`
-(Now/jitter), `browser_time_bounds_mcp.py` (UTC),
-`browser_navigation_regions_mcp.py` (Earth/Mercury handoff).
-Секторы: после `make scene SCENE=sectors` —
-`python3 tests/browser_sectors_mcp.py --report /tmp/astroverse-sectors.json`.
+`browser_physical_mcp.py`, `browser_navigation_mcp.py` и
+`browser_stellar_sky_mcp.py` ожидают прежний обзор с фиксированным числом
+центров. Дополнительные сценарии:
+
+| Runner | Что проверяет |
+|---|---|
+| `browser_lod_mcp.py` | Picking, Retina, hysteresis |
+| `browser_positions_recovery_mcp.py` | 409 и восстановление после ошибок |
+| `browser_latency_mcp.py` | Now и jitter |
+| `browser_time_bounds_mcp.py` | Границы UTC |
+| `browser_navigation_regions_mcp.py` | Переход Земля → Меркурий |
+| `browser_navigation_views_mcp.py` | Мобильные кнопки, задержанный кадр и полёт из обзора. Для изолированного Compose передайте `--url http://localhost:5174 --report /tmp/astroverse-navigation.json` |
+| `browser_sectors_mcp.py` | Snapshot-сцена после `make scene SCENE=sectors` |
 
 ```bash
 make scene SCENE=s100k
@@ -63,15 +64,15 @@ python3 tests/report_s100k_dynamic.py /tmp/astroverse-dynamic.json
 make scene-down
 ```
 
-Performance: без параллельных builds/tests; проверять реальный renderer.
-SwiftShader — функциональность. Headless RAF/CPU submission не GPU fence,
-monitor presentation или driver memory. Полные functional scans — вне timing
-windows. `complete` не означает прохождения бюджетов; неполный run не PASS. [Профиль и бюджеты](../docs/S100K.md).
+Замеряйте без параллельных сборок и сверяйте renderer. SwiftShader проверяет
+функциональность. Headless RAF и CPU submission не измеряют GPU fence, вывод
+на монитор или память драйвера. Полные scans выполняются вне timing windows.
+Для PASS нужны завершённый прогон и выполненные [бюджеты](../docs/S100K.md).
 
-MCP actions настоящие; `chrome_hold.mjs` — held keys/drag через CDP.
-React upgrade может потребовать адаптации probes. Сохранять renderer/
-resources/listeners; legacy baseline — после CDN loads/errors и GPU прогрева
-всех масштабов. Screenshots — в `tempfile.gettempdir()`, логи — вне repo.
+`chrome_hold.mjs` удерживает клавиши и drag через CDP. При обновлении React
+проверьте probes. Считайте renderer/resources/listeners. Для legacy baseline
+дождитесь CDN loads/errors и GPU-прогрева всех масштабов. Скриншоты и логи
+пишите во временный каталог.
 
 Legacy Playwright: system Chrome, playwright/pytest во временном venv. `SMOKE_URL=http://localhost:5174 python -m pytest tests/browser_smoke/ -m stack100k -v`
 проверяет isolated legacy; без переменной — : 5173/stack3471.
@@ -141,33 +142,22 @@ make load-verify               # untimed content oracles, same regenerated check
 make load LOAD_ARGS='--counts 15000 --concurrency 1 --repeats 1 --requests 8 --sustained-seconds 1'
 ```
 
-The existing unit image runs a real backend subprocess on private temporary
-SQLite fixtures, preserving production volume/bootstrap. Predeclared matrix:
-100k/1m, concurrency 1/4/16, search/card/nearby/page/locate, empty/dense/sparse/large
-parent family, page limits, sequential/repeated load. Cold=fresh backend/empty
-application caches, **not** flushed OS page cache; warm=endpoint pass before timing.
-Unchanged limits: page 512/2MiB, nearby 128, search 500, filtered 4096/8MiB, sector cache 8MiB,
-shared filtered/search cache 8MiB. Search keys: semantic revision/normalized query/
-effective limit. Identical concurrent fills share computation; distinct keys
-progress independently. Transient fill coordination≤active sync workers,
-separate from payload byte budget. These are not backend RSS limits.
-Latency/RSS remain observations, not new performance SLAs. Predeclared diagnostics:
-p95≤500ms, p99≤1500ms, max≤10s, worker RSS≤512MiB, late-window RSS range≤32MiB,
-readiness≤60s, fixture≤300s, writer≤180s. Follow-up keeps thresholds/matrix;
-each separate concurrency 16 sustained run grows from 60s to 300s (explicit Make
-default, declared before rerun). Late-half RSS range is heuristic, not asymptotic proof.
-Publication/copy/hash/integrity/full exports are separate O(N) work. Report driver/
-fixture generation memory separately from sampled backend RSS. Report unrelated
-pre-existing frontend working-copy failures; partial checks are not acceptance.
+Unit-образ запускает backend на временной SQLite. Матрица: 100k/1 млн,
+конкуренция 1/4/16, search/card/nearby/page/locate, пустая, разреженная и плотная
+выдача, большие семейства и пагинация. Cold означает новый backend с пустым
+cache приложения при обычном OS page cache. Warm следует за пробным проходом.
 
-`load-verify` appends independent bounds/search/card/locate/validation oracles
-to the same report, preserving timing source hashes. Temporary-directory cleanup
-removes generated SQLite; regeneration checks logical SHA/revision. Another 32
-distinct sequential keys have exact fixture-derived content oracles and separate
-uncached latency, not 16-way distinct-query acceptance; novel substring searches
-remain O(N). Unit tests check 200-key eviction within shared budget, errors waking
-waiters, publication changes preventing stale search reuse. Scope: snapshot/catalog
-API, not massive positions.
+Диагностические пороги: p95 ≤500 мс, p99 ≤1500 мс, max ≤10 с, RSS worker
+≤512 MiB, разброс RSS во второй половине окна ≤32 MiB, readiness ≤60 с,
+fixture ≤300 с, writer ≤180 с. При concurrency 16 измеряется отдельное окно
+300 с для каждого размера. Учитывайте RSS driver/fixture отдельно и выделяйте
+O(N) copy/hash/integrity/full exports. [Матрица, версии и измерения](../docs/reports/api_load_report.json)
+
+`load-verify` пересоздаёт fixture с тем же SHA/revision, добавляет независимые
+oracles для содержимого ответов и отдельно измеряет 32 последовательных
+некэшированных запроса. Concurrent cache fills и eviction проверяются unit.
+Контракт и лимиты — в [SECTORS](../docs/SECTORS.md). Этот прогон покрывает
+snapshot/catalog API.
 
 ## Temporal physical streaming slice
 
@@ -180,21 +170,15 @@ python3 tests/browser_solar_publication_mcp.py --receipt /tmp/solar-http.json --
 python3 tests/browser_real_temporal_mcp.py --expanded --samples 6 --repeats 1 --diagnostics --report /tmp/solar-timing.json
 ```
 
-Первая команда сверяет все ID и родительские связи через API, включая
-координаты по отдельным маршрутам, общий кадр и его привязку ко времени и
-ревизиям. Вторая проверяет обзор и восемь планетных систем в Chrome. Для
-численной сверки установите `spiceypy==8.4.0` рядом с backend requirements.
-Команда `python -m tests.verify_solar_candidate_sweep` принимает те же ID
-исключений и `--report`. Она проверяет положения внутри каждого временного
-интервала, в том числе границы пространства. `tests.verify_solar_vectors`
-сравнивает опубликованные векторы и швы с CSPICE и Horizons. Допуски,
-номера версий файлов и команды восстановления есть в [отчёте](../docs/reports/solar_system_verified_publication.json).
+HTTP сверяет все ID, родительские связи, координаты и общий кадр. Chrome
+проверяет восемь планетных систем. С `spiceypy==8.4.0` доступны
+`python -m tests.verify_solar_candidate_sweep` (те же исключения и `--report`),
+а также `tests.verify_solar_vectors` для CSPICE, Horizons и швов.
+[Версии и допуски](../docs/reports/solar_system_verified_publication.json)
 
-[Contract and budgets](../docs/PHYSICAL_STREAMING.md); one compact result:
-[physical_streaming_report.json](../docs/reports/physical_streaming_report.json).
-Five real DE440s centers are separate from explicitly synthetic affine scaling.
-Existing test image/admission pool/manager/layer/MCP runner are reused; temporal
-fixtures add fixed-member sectors/conservative time envelopes.
+Для synthetic affine 100k/1 млн используется тот же временной отбор с
+консервативными границами. [Контракт](../docs/PHYSICAL_STREAMING.md) ·
+[Замеры](../docs/reports/physical_streaming_report.json)
 
 ```bash
 make temporal                  # 100k/1M; 3 fresh processes each; 180s final window
@@ -210,41 +194,33 @@ python3 -m tests.benchmark_temporal_streaming --directory /tmp/astroverse-tempor
 make scene-down
 ```
 
-If frontend dependencies are absent, run `npm ci`. `ASTROVERSE_TEMPORAL_DIR`
-overrides fixture/report mount (default `/tmp/astroverse-temporal`); use it for
-both harness build/report paths. Fixtures stay there for Chrome/reproducibility,
-never in the normal catalog volume. Construction/integrity/fsync/publication are
-separate O(N) timings; generator/driver RSS is separate from backend. Fresh process/
-application cache does not flush OS page cache. Dense broad phase >16 candidate
-sectors→413 without truncation, even if exact spatial tests would remove false positives.
+Для браузерного harness установите зависимости через `npm ci` во `frontend/`.
+`ASTROVERSE_TEMPORAL_DIR` задаёт общий путь к fixture, harness и отчётам
+(по умолчанию `/tmp/astroverse-temporal`). Это отдельный тестовый mount.
+Dense broad phase с >16 кандидатами возвращает 413 до точной фильтрации.
 
-Browser: actual manager→API→Float64 layer→WebGL, independent affine oracles, three
-resource cycles, 120s transitions. Render callback CPU=LOD+submission; decode/merge/
-apply/long tasks/RAF are separate. All-run cold outliers accompany sustained-phase
-distributions. Heap windows/resource counts do not measure GPU driver memory;
-SwiftShader is functional evidence, not hardware 60fps. Frontend regressions also
-check React clock coalescing/late responses/revision races. Production numerics:
-100 Horizons vectors in `tests.test_positions`; `tests.test_temporal_physics`
-independently checks swept completeness/seams/tangency/null/reversal/exact
-requested-time payloads. New route tests: publication conflicts, malformed index/
-model, per-publication interval 422 before 304, native-slot retention after timeout.
+Раздельно замеряются генерация, integrity/fsync, публикация, readiness,
+API, decode, apply, LOD/submission и RAF. Browser harness проверяет
+manager→API→Float64→WebGL по affine oracle в трёх циклах ресурсов.
+Cold outliers сохраняются вместе с распределениями устойчивой фазы.
+Численные регрессии — `tests.test_positions` и `tests.test_temporal_physics`.
 
 ## Disk physical registry
 
-Run the ordinary Compose stack locally or supply an isolated frontend URL.
-Publication commands and clean-install behavior are in [STARTUP](../docs/STARTUP.md).
+Передайте URL работающего frontend. Для проверки всех 469 центров
+используйте [HTTP-команду с манифестами](#стабилизация-api-и-откат-физического-реестра).
+[Команды публикации](../docs/STARTUP.md#публикация-физических-моделей)
 
 ```bash
 python3 -m tests.benchmark_disk_temporal build /tmp/physical-100k.sqlite --count 100000
 python3 -m tests.benchmark_disk_temporal query /tmp/physical-100k.sqlite
 python3 -m tests.benchmark_disk_temporal build /tmp/physical-1m.sqlite --count 1000000
 python3 -m tests.benchmark_disk_temporal query /tmp/physical-1m.sqlite
-python3 -m tests.verify_solar_publication --base http://localhost:5173 \
-  --registry-extension --omit-id moon-s-2005-s-1 moon-s-2009-s-1 --report /tmp/solar-http.json
 python3 tests/browser_physical_registry_mcp.py --base http://localhost:5173 \
-  --body ceres --body pallas --body vesta --body hygiea --report /tmp/pilot-chrome.json
+  --body ceres --body pallas --body juno --body vesta --body astraea --body hygiea --report /tmp/pilot-chrome.json
 python3 -m tests.verify_pilot_ephemerides data/ephemeris/pilot.json \
   data/ephemeris/pilot-add-hygiea.json data/ephemeris/pilot-update-ceres.json \
+  data/ephemeris/pilot-add-belt.json --publication data/physical \
   --base http://localhost:5173 --report /tmp/pilot-cspice.json
 ```
 
@@ -252,6 +228,34 @@ The CSPICE oracle requires `spiceypy==8.4.0` in addition to backend dependencies
 The synthetic benchmark measures SQLite selection and affine evaluations
 locally and records cold-connection page cache misses when the SQLite CLI
 is available. HTTP response limits are checked separately.
+
+### Переход с 467 на 469 центров
+
+Для точного повтора сохранены прежний [CURRENT](fixtures/physical-before-belt.json)
+и SQLite в `data/physical/revisions`. В одноразовом контейнере первый импорт
+должен дать `changed: true`, второй — `false`. Сверьте хеш в имени SQLite
+с `database_sha256` в [поставке](../data/physical/CURRENT). Сборка с нуля
+может изменить порядок идентификаторов в поисковой строке старых записей
+и хеш реестра.
+
+```bash
+docker compose -f docker-compose.yml -p av104-belt-release build backend
+docker compose -f docker-compose.yml -p av104-belt-release run --rm --no-deps -T -w /app \
+  -v "$PWD/tests/fixtures/physical-before-belt.json:/app/data/physical/CURRENT:ro" backend sh -ec '
+  python -m data.physical_publication --root /tmp/replay install
+  python -m data.physical_publication --root /tmp/replay publish --import data/ephemeris/pilot-add-belt.json
+  python -m data.physical_publication --root /tmp/replay publish --import data/ephemeris/pilot-add-belt.json
+  python -m data.physical_publication --root /tmp/replay verify
+'
+```
+
+Для HTTP-сравнения используйте отдельный QA-том с прежней публикацией.
+Запустите команду `verify_solar_publication` ниже без `pilot-add-belt.json`,
+с `--expected-sectors 19 --report /tmp/solar-before.json`. После
+[импорта](../docs/STARTUP.md#публикация-физических-моделей) повторите полную
+команду с `--compare-report /tmp/solar-before.json`. Она использует тот же
+момент Now, сравнивает все прежние XYZ и проверяет переход 16 → 17 по
+огибающим. После 413 область разбивается на восемь частей до полного отбора.
 
 ## Стабилизация API и откат физического реестра
 
@@ -268,21 +272,19 @@ python3 -m tests.verify_solar_publication --base http://127.0.0.1:5174 \
   --registry-extension --omit-id moon-s-2005-s-1 moon-s-2009-s-1 \
   --pilot-manifest data/ephemeris/pilot.json \
   --pilot-manifest data/ephemeris/pilot-add-hygiea.json \
-  --expected-sectors 19 --report /tmp/astroverse-stabilization/solar-http.json
+  --pilot-manifest data/ephemeris/pilot-add-belt.json \
+  --expected-sectors 21 --report /tmp/astroverse-stabilization/solar-http.json
 python3 tests/browser_physical_registry_mcp.py --base http://127.0.0.1:5174 \
-  --body ceres --body pallas --body vesta --body hygiea \
+  --body ceres --body pallas --body juno --body vesta --body astraea --body hygiea \
   --report /tmp/astroverse-stabilization/chrome-registry.json
 python3 tests/browser_physical_rollback_mcp.py \
   --report /tmp/astroverse-stabilization/chrome-rollback.json
 docker compose -p astroverse-stabilization down --volumes
 ```
 
-HTTP-сверка читает все страницы реестра и проверяет 467 центров в 19 секторах
-на восьми датах. Chrome загружает страницу и резидентные записи из двух
-дисковых ревизий. Цикл A → B → A повторяется дважды. При каждом переходе B → A
-скрипт задерживает HTTP-подтверждение A и доставляет ответ поиска от B уже
-после восстановления A. XYZ кадра сверяется с отдельным запросом `positions/1`
-на ту же дату и ревизию.
+HTTP обходит все страницы и проверяет 469 центров в 21 секторе на восьми
+датах. Chrome дважды выполняет A → B → A с задержанными ответами реестра и
+поиска и сверяет XYZ с отдельным запросом `positions/1`.
 
 ```bash
 make coverage
@@ -291,21 +293,15 @@ make unit ARGS='run --rm unit python -m unittest -v tests.test_positions'
 (cd frontend && npm run test:coverage && npm run build)
 ```
 
-HTTP-сценарий legacy поднимает Uvicorn и управляемый fake Horizons на
-случайных loopback-портах в одном контейнере. Он проверяет общий refresh для
-48 cold и 8 expired запросов, реальный разрыв TCP, позднее завершение,
-частичный и полный отказ. Пока upstream удерживает слот, проверяются
-health, каталог, поиск и `positions/1`. Отчёт печатается в stdout.
+Legacy HTTP поднимает Uvicorn и fake Horizons на случайных loopback-портах
+одного контейнера. Он проверяет общий refresh, разрыв TCP, позднее завершение,
+отказ upstream и доступность API. Отчёт печатается в stdout.
 
 ## Baseline DE440s temporal envelopes
 
-The legacy baseline index is `data/runtime/temporal.sqlite` in the existing runtime
-volume. Startup validates the pinned BSP and the selected index. It provisions
-a missing default file offline. `ASTROVERSE_REAL_TEMPORAL_PATH` selects an
-existing file inside the backend container. To recover a damaged publication,
-build at a fresh path under `/app/data/runtime`, verify it, then select the
-verified path and recreate the backend. Builds validate staged content before
-replacing an existing compatible publication.
+Legacy-индекс — `data/runtime/temporal.sqlite`. Для восстановления соберите
+и проверьте новый файл, задайте его путь внутри backend через
+`ASTROVERSE_REAL_TEMPORAL_PATH` и пересоздайте backend.
 
 ```bash
 docker compose run --rm --no-deps -w /app backend python -m data.real_temporal build /app/data/runtime/temporal-rebuilt.sqlite
@@ -318,48 +314,32 @@ python3 tests/browser_real_temporal_mcp.py --report /tmp/de440-chrome.json
 python3 tests/browser_real_temporal_mcp.py --diagnostics --samples 6 --repeats 1 --report /tmp/de440-chrome-diagnostics.json
 ```
 
-The independent verifier parses SPK records and checks every published box
-using exact rational arithmetic. Backend coverage also runs direct Skyfield
-checks at bucket and SPK seams, UTC and raw JD bounds, and the 100 Horizons
-vectors. The browser benchmark checks Earth-local, overview and Mercury-local
-frames against direct `solar:verified` reads. Run the same HTTP and Chrome
-harnesses before and after updating the images. See the baseline revision,
-measured budgets, cold samples and reproduction commands in the sprint report.
-[DE440s temporal report](../docs/reports/de440_temporal_report.json)
+Verifier сверяет все границы по SPK с точной рациональной арифметикой.
+Chrome сверяет локальные кадры Земли, Меркурия и обзор с `solar:verified`.
+[Ревизия, численные и браузерные бюджеты](../docs/reports/de440_temporal_report.json)
 
 ## Визуальные диски и object origin
 
-Проверка публикации из двух независимых источников данных выполняется до Chrome.
-Схема и параметры карт опубликованы в [PLANET_VISUALS](../docs/PLANET_VISUALS.md).
-Ракурсы сохраняются с фиксированной UTC, FOV и геометрией камеры. Автофокус
-замеряется отдельным сценарием, так как у версий меняется положение камеры.
-Первые две команды относятся к стеку со старой 463-центровой публикацией.
-Для текущего дискового реестра см. [проверки пилота](#disk-physical-registry).
+Для прежней 463-центровой публикации сначала выполните [HTTP и Chrome](#temporal-physical-streaming-slice).
+Для текущего дискового реестра используйте [проверки пилота](#disk-physical-registry).
+Фиксируйте UTC, FOV и позу. Автофокус замеряйте отдельно.
+[Схема карт](../docs/PLANET_VISUALS.md)
 
 ```bash
-python3 -m tests.verify_solar_publication \
-  --omit-id moon-s-2005-s-1 moon-s-2009-s-1 --report /tmp/solar-http.json
-python3 tests/browser_solar_publication_mcp.py --receipt /tmp/solar-http.json --report /tmp/solar-chrome.json
 python3 tests/browser_planet_visuals_mcp.py --baseline --output /tmp/planet-baseline
 python3 tests/browser_planet_visuals_mcp.py --active --output /tmp/planet-after-swiftshader
 python3 tests/browser_planet_visuals_mcp.py --active --browser-url http://127.0.0.1:19223 --output /tmp/planet-after-gpu
 ```
 
-Baseline требует образов до визуальных изменений. По умолчанию Chrome MCP
-использует SwiftShader, а с `--browser-url` подключается к отдельно запущенному
-Chrome. Для аппаратной проверки сверяйте записанный `renderer`, размер canvas
-и DPR. При `--active` сценарий дополнительно поворачивает камеру на ±0,03 рад
-за 36 кадров и требует отправку всех 36 кадров. P95 неподвижного ракурса и
-движения записываются отдельно со счётчиками фактических отрисовок.
-`--body uranus` повторяет обзор и ракурсы выбранной планеты, а `--body sun`
-повторяет обзор и фокус Солнца. Оценки буферов и RGBA8+mip не включают
-память драйвера и ОС.
+`--baseline` требует образов до визуальных изменений. Для аппаратной
+проверки подключите запущенный Chrome через `--browser-url` и сверяйте renderer,
+canvas и DPR. `--active` поворачивает камеру на ±0,03 рад за 36 кадров, требует
+отправки всех 36 и записывает отдельные p95. `--body uranus` или `--body sun`
+сужает прогон. Оценки буферов и текстур исключают память драйвера и ОС.
 
-Замер диаметра использует геометрию и шейдер диска из сцены. Временно диск
-рисуется белым на чёрном фоне. Суммарное покрытие пикселей после MSAA вдоль
-центральных горизонтали и вертикали сравнивается с непрерывными хордами
-проекции эллипсоида при том же FOV и положении. Исходная сцена затем
-восстанавливается для PNG. Допуск по диаметру остаётся 1 CSS px.
+Диаметр вычисляется по суммарному MSAA-покрытию вдоль центральных осей
+белого диска на чёрном фоне. Эталон — непрерывные хорды проекции эллипсоида
+при том же FOV и положении. Допуск 1 CSS px. PNG снимается в исходной сцене.
 
 Для воспроизведения с временным зеркалом подготовьте карты командой из
 [PLANET_VISUALS](../docs/PLANET_VISUALS.md) в `/tmp/astroverse-textures`.

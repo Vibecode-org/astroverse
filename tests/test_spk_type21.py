@@ -30,7 +30,7 @@ class DifferenceLinesTests(unittest.TestCase):
 
     def test_published_body_centers_against_cspice(self):
         references = json.loads((ROOT / 'tests' / 'fixtures' / 'pilot_cspice_vectors.json').read_text())
-        for basename in ('pilot', 'pilot-add-hygiea', 'pilot-update-ceres'):
+        for basename in ('pilot', 'pilot-add-hygiea', 'pilot-update-ceres', 'pilot-add-belt'):
             manifest = json.loads((ASSETS / f'{basename}.json').read_text())
             for row in manifest['records']:
                 body, model = row['body'], row['model']

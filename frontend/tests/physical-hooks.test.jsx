@@ -226,6 +226,25 @@ it('holds a whole solar frame across camera admission without retaining it acros
   expect(hook.result.current.frame).toBe(null);
 });
 
+it.each([false, true])('evicts the previous Sun view during a mode switch (continuous: %s)', async continuous => {
+  let releaseOverview;
+  const fetcher = vi.fn().mockResolvedValueOnce(reply(frame))
+    .mockImplementationOnce(() => new Promise(resolve => { releaseOverview = resolve; }))
+    .mockResolvedValueOnce(reply({...frame, jd_tdb:frame.jd_tdb + 1}));
+  vi.stubGlobal('fetch', fetcher);
+  const hook = renderHook(({overview}) => useVerifiedFrame(new Date(at), null, 'sun',
+    {profile:'physical-registry', continuous, narrowOverview:overview}), {initialProps:{overview:false}});
+  await waitFor(() => expect(hook.result.current.frame).toEqual(frame));
+  hook.rerender({overview:true});
+  expect(hook.result.current.frame).toBeNull();
+  await waitFor(() => expect(releaseOverview).toBeTypeOf('function'));
+  hook.rerender({overview:false});
+  expect(hook.result.current.frame).toBeNull();
+  await waitFor(() => expect(hook.result.current.frame?.jd_tdb).toBe(frame.jd_tdb + 1));
+  await act(async () => releaseOverview(reply(frame)));
+  expect(hook.result.current.frame.jd_tdb).toBe(frame.jd_tdb + 1);
+});
+
 it('publishes camera neighborhood changes without rebuilding the renderer', () => {
   vi.stubGlobal('requestAnimationFrame',vi.fn(()=>21));vi.stubGlobal('cancelAnimationFrame',vi.fn());
   const onNeighborhood=vi.fn(),sceneRef={current:null},onError=vi.fn();

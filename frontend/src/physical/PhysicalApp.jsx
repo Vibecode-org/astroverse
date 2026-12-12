@@ -308,7 +308,8 @@ export default function PhysicalApp() {
         : 'Поддержанный UTC-интервал опубликован в реестре.'} Вне диапазона центры скрыты.</p></div>
     </aside>
       <div className="controlBlock navigationHelp glass">
-        <button className="viewBtn" onClick={()=>setFlying(value=>!value)}>{flying?'Завершить полёт':'Свободный полёт'}</button>
+        <button className="viewBtn" disabled={!flying && solarOverview && !frame}
+          onClick={()=>setFlying(value=>!value)}>{flying?'Завершить полёт':'Свободный полёт'}</button>
         <button className="viewBtn" onClick={refocus}>Наблюдать {selected && supported(selected)?selected.name:'опорное тело'}</button>
         {flying ? <>
           <p>W/S вперёд/назад · A/D вбок · R/F вверх/вниз. Стрелки: поворот · Q/E: крен. Мышь: поворот с перетаскиванием.</p>
@@ -326,6 +327,7 @@ export default function PhysicalApp() {
       {initializationError || sceneError || error ? <div role="alert">{initializationError || sceneError || error}</div>
         : <div>{displayFrame ? (time.isPaused ? 'Положения вычислены на этот момент' : 'Положения вычислены на момент кадра') : 'Вычисление положений…'}</div>}
       {displayFrame?.localOverview && <div>Показаны опоры планет и ближайшие к Солнцу секторы.</div>}
+      {overview && solarOverview && displayFrame?.query?.origin_km && <div>Показаны опоры планет. Секторы загружаются в окрестности камеры.</div>}
       {displayFrame && !time.isPaused && <div>Кадр UTC: {displayFrame.evaluated_at} · отставание от часов симуляции: {((time.simDate.getTime()-Date.parse(displayFrame.evaluated_at))/1000).toFixed(3)} с</div>}
       <small>ICRF · барицентр Солнечной системы · км · TDB. Неподтверждённые положения не показаны.</small>
     </div>

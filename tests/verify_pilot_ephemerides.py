@@ -12,6 +12,7 @@ from urllib.request import urlopen
 
 import numpy as np
 
+from data.source_registry import MODEL as DE440S
 from data.spk_provider import J2000, SECONDS_PER_DAY, SPKChain, SPKKernel
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -56,9 +57,10 @@ def http_tests(base, oid, target, oracle, lower, upper, seams):
         result = query(base, path, jd_tdb=jd)
         body, = result['objects']
         assert body['id'] == oid and body['target'] == target and body['status'] == 'computed', body
-        maximum = max(maximum, math.dist(oracle(jd), body['position']))
+        error = math.dist(oracle(jd), body['position'])
+        assert error <= TOLERANCE_KM, (oid, jd, error)
+        maximum = max(maximum, error)
         sector = result['sector']
-    assert maximum <= TOLERANCE_KM, (oid, maximum)
     for jd in (math.nextafter(lower, -math.inf), upper):
         query(base, path, expected=422, jd_tdb=jd)
     for at, valid in (('2000-01-01T00:00:00Z', True), ('2027-06-27T23:59:59.999999Z', True),
@@ -131,21 +133,42 @@ def verify_baseline_http(base):
             'tolerance_km': fixture['tolerance_km'], 'null_coverage_checks': 3*len(gaps)}
 
 
-def verify(manifest_paths, base=None):
+def check_published_boxes(registry, oid, model, edges, boxes):
+    """The SQLite R-tree must round outward and preserve every time window."""
+    assert registry.model(model['id'])['sha256'] == model['sha256']
+    with registry.connection() as db:
+        rows = db.execute('''SELECT start,stop,min_x,min_y,min_z,max_x,max_y,max_z
+            FROM envelopes JOIN bounds USING(rowid) WHERE sector_id=? ORDER BY start''',
+                          ('physical:' + oid,)).fetchall()
+    assert len(rows) == len(boxes)
+    for i, (start, stop, *bounds) in enumerate(rows):
+        assert (start, stop) == (edges[i], edges[i+1])
+        lo, hi = boxes[i]
+        assert all(bounds[:3] <= lo) and all(hi <= bounds[3:]), (oid, i)
+    return len(rows)
+
+
+def verify(manifest_paths, base=None, publication=None):
     import spiceypy as spice
 
     report = {'oracle': 'CSPICE spkgeo, geometric, J2000, SSB; pinned DE440s + same Horizons kernel',
               'spiceypy': spice.__version__, 'cspice': spice.tkvrsn('TOOLKIT'),
               'tolerance_km': TOLERANCE_KM, 'absolute_uncertainty': None, 'assets': {}}
     fixtures = {}
+    if publication:
+        from data.physical_publication import verify_publication
+        registry = verify_publication(publication)
+        report['registry_revision'] = registry.revision
     base_kernel = ASSETS / 'de440s.bsp'
     with base_kernel.open('rb') as stream:
         report['de440s_sha256'] = file_digest(stream, 'sha256').hexdigest()
+    assert report['de440s_sha256'] == DE440S['sha256'], 'unexpected DE440s checksum'
     for manifest_path in manifest_paths:
         for row in json.loads(manifest_path.read_text())['records']:
             body, model = row['body'], row['model']
             oid, target = body['id'], body['target']
-            lower, upper = row['coverage'][0]
+            assert row['coverage'] == [DE440S['tdb_jd_interval']], (oid, row['coverage'])
+            lower, upper = DE440S['tdb_jd_interval']
             asset = manifest_path.parent / model['asset']
             with closing(SPKKernel(base_kernel, report['de440s_sha256'])) as primary, closing(
                     SPKKernel(asset, model['sha256'])) as secondary:
@@ -186,12 +209,14 @@ def verify(manifest_paths, base=None):
                     for jd in sorted(dates):
                         expected = oracle(jd)
                         actual = chain.position_km(tdb(jd), {})
-                        discrepancy = max(discrepancy, math.dist(expected, actual))
+                        error = math.dist(expected, actual)
+                        assert error <= TOLERANCE_KM, (oid, jd, error)
+                        discrepancy = max(discrepancy, error)
                         lo, hi = boxes[min(int((jd-lower)//8), len(boxes)-1)]
-                        assert all((lo <= expected) & (expected <= hi)), (oid, jd, lo, expected, hi)
+                        for position in (expected, actual):
+                            assert all((lo <= position) & (position <= hi)), (oid, jd, lo, position, hi)
                         if jd in special:
                             expected_vectors.append([jd, expected])
-                    assert discrepancy <= TOLERANCE_KM, (oid, discrepancy)
                     seam_steps = []
                     for jd in descriptor_seams:
                         left, _, right = around(jd)
@@ -213,11 +238,15 @@ def verify(manifest_paths, base=None):
                               'descriptor_seams': descriptor_seams, 'descriptor_seam_step_km': seam_steps,
                               'vectors': len(dates),
                               'max_error_km': discrepancy, 'envelope_pass': True}
+                    if publication and registry.model(model['id'])['sha256'] == model['sha256']:
+                        result['sqlite_windows'] = check_published_boxes(registry, oid, model, edges, boxes)
                     if base:
                         source = query(base, '/api/sources/v1/objects', id=oid)
                         live, = source['objects']
                         served, = (item for item in source['models'] if item['id'] == live['model_id'])
                         assert live['target'] == target and live['id'] == oid
+                        if publication:
+                            assert source['revision'] == registry.revision
                         if served['sha256'] == model['sha256']:
                             result['http'] = http_tests(base, oid, target, oracle, lower, upper, descriptor_seams)
                             result['http']['registry_revision'] = source['revision']
@@ -227,6 +256,12 @@ def verify(manifest_paths, base=None):
                     fixtures[asset.name] = expected_vectors
                 finally:
                     spice.kclear()
+    # Historical kernels can coexist with an update in the input list.
+    # Require an actually checked active kernel for every requested body.
+    for key in (['http'] if base else []) + (['sqlite_windows'] if publication else []):
+        assets = report['assets'].values()
+        checked = {r['body'] for r in assets if key in r and r.get('http', {}).get('tested') is not False}
+        assert checked == {r['body'] for r in assets}, (key, checked)
     if base:
         report['baseline_http'] = verify_baseline_http(base)
     return report, fixtures
@@ -236,10 +271,11 @@ if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('manifests', type=Path, nargs='+')
     parser.add_argument('--base')
+    parser.add_argument('--publication', type=Path, help='Also verify the active eight-day SQLite envelopes')
     parser.add_argument('--report', type=Path, required=True)
     parser.add_argument('--fixtures', type=Path)
     args = parser.parse_args()
-    report, fixtures = verify(args.manifests, args.base)
+    report, fixtures = verify(args.manifests, args.base, args.publication)
     args.report.write_text(json.dumps(report, indent=2) + '\n')
     if args.fixtures:
         args.fixtures.write_text(json.dumps(fixtures, indent=2) + '\n')

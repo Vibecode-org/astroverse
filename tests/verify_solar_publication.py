@@ -30,7 +30,16 @@ def pilot_identities(paths):
     return identities
 
 
-def verify(base, inventory_path, accepted_ids, *, registry_extension=False, pilot_manifests=(), expected_sectors=None):
+def compare_centers(previous, epochs, checks):
+    assert previous['epochs'] == epochs
+    bodies = previous['bodies']
+    assert len({body['id'] for body in bodies}) == len(bodies) == previous['published'] > 0
+    for body in bodies:
+        assert checks[body['id']] == body, body['id']
+
+
+def verify(base, inventory_path, accepted_ids, *, registry_extension=False, pilot_manifests=(),
+           expected_sectors=None, previous=None):
     metrics = {}
 
     def get(path, expected_status=200, **query):
@@ -116,6 +125,10 @@ def verify(base, inventory_path, accepted_ids, *, registry_extension=False, pilo
         'tdb_before_end': {'jd_tdb': math.nextafter(STOP_TDB, -math.inf)},
     }
 
+    if previous is not None:
+        # Replay the same UTC instant, including the first run's live sample.
+        epochs['now']['at'] = previous['epochs']['now']['at']
+
     def discover(q):
         if not registry_extension:
             result = get(prefix + '/nearby', **q)
@@ -136,15 +149,32 @@ def verify(base, inventory_path, accepted_ids, *, registry_extension=False, pilo
             except AssertionError as exc:
                 _, status, body = exc.args[0]
                 assert status == 413 and depth < 6, (args, status, body)
+                assert b'temporal_candidate_overflow' in body, body
                 half = radius / 2
                 pending.extend((tuple(value + delta*half for value, delta in zip(center, signs)), half, depth+1)
                                for signs in product((-1, 1), repeat=3))
                 continue
+            assert len(result['sectors']) <= 16
             accepted_manifest = result
             candidates.update((sector['id'], sector) for sector in result['sectors'])
         return accepted_manifest, candidates.values()
 
-    sector_counts = {}
+    def dense_boundary(q, sectors):
+        # The fixed SSB cube first intersects a box at its L-infinity distance.
+        assert publication['temporal_selection']['max_sectors'] == 16
+        ranked = sorted((max(0, *item['min'], *(-x for x in item['max'])), item['id'])
+                        for item in sectors)
+        assert ranked[15][0] < ranked[16][0], ranked
+        args = dict(q, ox=0, oy=0, oz=0, radius=(ranked[15][0]+ranked[16][0])/2)
+        result = get(prefix + '/nearby', **args)
+        ids = sorted(item['id'] for item in result['sectors'])
+        assert ids == sorted(oid for _, oid in ranked[:16]), ids
+        args['radius'] = ranked[16][0]
+        overflow = get(prefix + '/nearby', 413, **args)
+        assert overflow['detail']['code'] == 'temporal_candidate_overflow'
+        return {'accepted': len(ids), 'first_overflow_radius_km': args['radius'], 'overflow_status': 413}
+
+    sector_counts, dense = {}, {}
     for label, epoch in epochs.items():
         # 5e9 km centered at the Sun encloses all planetary systems in this
         # inventory throughout the verified dates.
@@ -153,6 +183,8 @@ def verify(base, inventory_path, accepted_ids, *, registry_extension=False, pilo
         sector_counts[label] = len(sectors)
         if expected_sectors is not None:
             assert sector_counts[label] == expected_sectors, (label, sector_counts)
+            if registry_extension and expected_sectors > 16:
+                dense[label] = dense_boundary(q, sectors)
         epoch['evaluated_jd_tdb'] = discovery['jd_tdb']
         assert discovery['revision'] == pin['revision']
         assert discovery['temporal_revision'] == pin['temporal_revision']
@@ -201,6 +233,8 @@ def verify(base, inventory_path, accepted_ids, *, registry_extension=False, pilo
     assert 'at' in str(snapshot_error['detail']), snapshot_error
     unknown = get(prefix + '/objects/unverified-astroverse-probe', jd_tdb=START_TDB)
     assert unknown['objects'][0]['position'] is None
+    if previous is not None:
+        compare_centers(previous, epochs, checks)
     timings = {}
     for path, samples in metrics.items():
         delays = sorted(pair[0] for pair in samples)
@@ -210,6 +244,7 @@ def verify(base, inventory_path, accepted_ids, *, registry_extension=False, pilo
                          'p99_ms': delays[math.ceil(len(samples)*.99)-1]}
     return {'health': health, 'source_inventory_sha256': sha256(inventory_bytes).hexdigest(),
             'published': len(rows), 'registry_identities': identity_count, 'registry_centers': center_count,
+            'dense_boundary': dense, 'unchanged_centers': previous['published'] if previous is not None else None,
             'sectors_per_epoch': sector_counts, 'epochs': epochs, 'models': list(models.values()), 'pin': pin,
             'registry_revision': registry_revision, 'bodies': list(checks.values()),
             'omitted_ids': sorted(expected.keys() - rows.keys()), 'http': timings}
@@ -228,6 +263,7 @@ if __name__ == '__main__':
     parser.add_argument('--pilot-manifest', type=Path, action='append', default=[],
                         help='Also verify every declared pilot body and require the complete disk inventory')
     parser.add_argument('--expected-sectors', type=int)
+    parser.add_argument('--compare-report', type=Path, help='Replay prior Now and require identical prior XYZ and identities')
     args = parser.parse_args()
     if args.pilot_manifest and not args.registry_extension:
         parser.error('--pilot-manifest requires --registry-extension')
@@ -238,6 +274,7 @@ if __name__ == '__main__':
     else:
         accepted = CORE if args.core_only else set(args.accepted_ids)
     result = verify(args.base, args.inventory, accepted, registry_extension=args.registry_extension,
-                    pilot_manifests=args.pilot_manifest, expected_sectors=args.expected_sectors)
+                    pilot_manifests=args.pilot_manifest, expected_sectors=args.expected_sectors,
+                    previous=json.loads(args.compare_report.read_bytes()) if args.compare_report else None)
     args.report.write_text(json.dumps(result, ensure_ascii=False, indent=2) + '\n')
     print(f"Verified {result['published']} bodies, {len(result['epochs'])} dates, report {args.report}")

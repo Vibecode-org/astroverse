@@ -15,8 +15,8 @@ export function useVerifiedFrame(simDate, neighborhood = null, anchor = 'earth',
   const contextKey = JSON.stringify([neighborhoodKey, anchor, continuous, generation, profile, narrowOverview]);
   const solar = isRealRegistry(profile);
   // A camera move at the same date may keep the last whole scene resident.
-  // Anchor, explicit date and playback changes still invalidate the old frame.
-  const retentionKey = solar ? JSON.stringify([anchor, generation, continuous, continuous ? null : milliseconds]) : null;
+  // View mode, anchor, explicit date and playback changes invalidate the old frame.
+  const retentionKey = solar ? JSON.stringify([anchor, narrowOverview, generation, continuous, continuous ? null : milliseconds]) : null;
   const [state, setState] = useState({ requested:null, frame:null, error:null });
   const [admitted, setAdmitted] = useState({ contextKey, milliseconds });
   const requestedMilliseconds = continuous && admitted.contextKey === contextKey ? admitted.milliseconds : milliseconds;

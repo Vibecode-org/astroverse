@@ -380,16 +380,28 @@ def _assert_parents(db, affected):
             child = row[0]
 
 
+def _pilot_card_crosswalk(solar_cards):
+    # Trust only the shipped crosswalk, never aliases in an incoming manifest.
+    path = ASSET_ROOT / 'data' / 'ephemeris' / 'pilot-card-identities.json'
+    cards = {}
+    for card_id, oid, target, mpc, kind, card_kind in json.loads(path.read_text())['cards']:
+        if card_id in cards or card_id in solar_cards:
+            raise ValueError('ambiguous pilot card identity')
+        cards[card_id] = (oid, target, mpc, kind, card_kind)
+    return cards
+
+
 def _assert_card_bindings(db, bindings):
     if not bindings:
         return
     _, solar_cards = _solar_card_crosswalk()
+    pilot_cards = _pilot_card_crosswalk(solar_cards)
     bootstrap = ASSET_ROOT / 'data' / 'bootstrap' / 'catalog.sqlite'
     verify_bootstrap(bootstrap, release=bootstrap.with_name('release.json'))
     with DiskCatalog(_card_catalog_path()).snapshot() as catalog, connect_readonly(bootstrap) as reference:
         catalog.db.setlimit(sqlite3.SQLITE_LIMIT_LENGTH, 256 * 1024)
         for oid, card_id in bindings:
-            validate_card_binding(db, catalog, reference, solar_cards, oid, card_id)
+            validate_card_binding(db, catalog, reference, solar_cards, pilot_cards, oid, card_id)
     validate_card_ownership(db, {card_id for _, card_id in bindings})
 
 

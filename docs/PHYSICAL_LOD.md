@@ -2,12 +2,12 @@
 
 `physical/sectorFrame.js` — проверка/сборка кадра; `sectorManager.js` —
 HTTP/admission/отмена; `physicalLayer.js` — GPU slots/LOD/picking.
-`positions/1` centers сохраняются; [единицы/иерархия](HIERARCHY.md).
-Legacy `scene/lodController.js`, `lodPicking.js`, `lodDetailedMeshes.js` — отдельный путь.
+LOD сохраняет центры [`positions/1`](HIERARCHY.md).
+Legacy использует `scene/lodController.js`, `lodPicking.js`, `lodDetailedMeshes.js`.
 
-Ниже приведён прежний режим маркеров, который используется для synthetic.
-Штатная солнечная сцена использует угловой размер и модели SQLite.
-[LOD, освещение и ресурсные пределы штатной сцены](PLANET_VISUALS.md).
+## Маркеры synthetic
+
+Штатная сцена использует [угловой размер и модели SQLite](PLANET_VISUALS.md).
 
 L0 — диск5CSSpx, L1 — кольцо15CSSpx с учётом DPR: маркеры, не измеренные радиусы.
 L1 enter≤20render units(2e6km), exit≥28(2.8e6km),
@@ -23,21 +23,22 @@ Picking≤4096проекций: screen distance, при равенстве≤1e�
 
 ## Пределы обычного кадра
 
-Обычный manager: resident + staging + in-flight до 4096 строк, 4 MiB в байтах
-ответов и 32 MiB по оценке декодированных данных. Четыре запроса в работе,
-очередь до 128. [Лимиты HTTP и solver](PHYSICAL_STREAMING.md)
-Резерв до fetch сменяется actual cost; manifest object_count резервирует rows,
-без него rows проверяются после ответа; bytes покрывают decode, merge512B/row.
-Оценка памяти используется для admission. RSS и память драйвера измеряются отдельно.
+Manager допускает до 4096 строк, 4 MiB HTTP-ответов и 32 MiB по оценке
+декодированных данных суммарно для resident, staging и in-flight. В работе
+до четырёх запросов, в очереди до 128. До fetch резервируются байты
+и `manifest.object_count` при наличии. Затем учитывается фактическая
+стоимость, включая decode и 512 B/строку для merge. RSS и память драйвера
+измеряются отдельно.
+[Лимиты HTTP и solver](PHYSICAL_STREAMING.md)
 
-Continuous Now удерживает прежний набор в том же контексте: нужны два набора
-и запас ответов. Известный oversubscription отклоняется до fetch/изменения
-счётчиков; siblings отменяются, old scene очищается, ошибка terminal до явного
-нового контекста. Explicit дата/область освобождает старый набор;
-отменённые workers дренируются до нового admission. Partial/fallback нет.
+В Continuous Now два набора и резерв ответов делят лимит. Известное
+переполнение отклоняется до fetch и изменения счётчиков, отменяет соседние
+запросы и очищает сцену до явной смены контекста. Явная дата или область
+освобождает старый набор. Новый admission ждёт завершения отменённых workers.
+Частичный кадр и fallback запрещены.
 
-Обычный apply синхронно меняет весь кадр. LOD меняет уровень отображения.
-Бюджеты p95/max: apply 16/50 мс, LOD 1/8 мс, ready → возврат render
-250/1000 мс, включая RAF и React. [Допуски камеры](NAVIGATION.md)
+Apply синхронно меняет весь кадр. Бюджеты p95/max: apply 16/50 мс (decode,
+slots, transforms и rebase), LOD 1/8 мс, ready → возврат render 250/1000 мс
+(включая RAF и React). [Допуски камеры](NAVIGATION.md)
 
 [Отдельный профиль synthetic S-100k](S100K.md) · [Измерения](TEST_COVERAGE.md)

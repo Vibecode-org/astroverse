@@ -26,16 +26,20 @@
 а camera/target/layer получают противоположную трансляцию до отрисовки.
 Поворот камеры и центры сохраняются. [Преобразования](HIERARCHY.md)
 
-Охват при входе `max(3e6km,2×distance(camera,orbit target))`; сохраняется при
-rebase/выходе, может расти при orbit zoom-out; refocus начинает новый.
-Выборка обновляется при сдвиге более radius/8. Commit компенсирует rebase,
-случившийся во время staging, общей линейной трансляцией для GPU и picking.
+Полёт доступен после загрузки кадра текущей опоры. Радиус при входе
+`max(3e6km, 2×distance(camera, orbit target))` сохраняется при rebase и
+выходе и может расти при orbit zoom-out. Из полного обзора Солнечной системы
+полёт и последующий orbit используют радиус 3 млн км от камеры, сохраняя её
+физическую позу и опоры Солнца, планет и Луны на момент кадра.
+
+Refocus начинает новую область, сдвиг более `radius/8` запускает выборку.
+Commit компенсирует rebase во время staging одной трансляцией для GPU и picking.
 [Запрос области и смена кадра](PHYSICAL_STREAMING.md)
 
-## Допуски и бюджеты до итоговых измерений
+## Допуски и бюджеты
 
 Paused canonical centers побитово неизменны. CPU continuity≤1e−6km;
 GPU roundoff≤max(1e−6render units, |value|×1e−7); rebase≤0.05CSSpx.
-Camera/apply/LOD p95, max≤1/8, 16/50, 1/8ms. Camera исключает перепроекцию;
-apply включает decode, slots, transforms и rebase.
+Camera без перепроекции: p95/max ≤1/8 мс.
+[Бюджеты apply и LOD](PHYSICAL_LOD.md).
 Команды — [tests/README](../tests/README.md), результаты — [TEST_COVERAGE](TEST_COVERAGE.md).

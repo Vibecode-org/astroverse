@@ -13,6 +13,7 @@ export { createPhysicalLayer } from './physicalLayer.js';
 import { createPhysicalLayer } from './physicalLayer.js';
 
 const SOLAR_OVERVIEW_RADIUS_KM = 5e9;
+const LOCAL_FLIGHT_RADIUS_KM = 3e6;
 const DEFAULT_NEAR = 0.00001;
 const DEFAULT_MIN_DISTANCE = 0.0001;
 const BODY_FRAME_FRACTION = 0.62;
@@ -89,6 +90,41 @@ function applyBodyFocus(state) {
     camera.position.copy(controls.target).addScaledVector(direction, distance);
     controls.update();
   }
+}
+
+function currentFlightChart(state) {
+  const {frame, centerId} = state.props;
+  const query = frame?.query;
+  if (!state.chartReady || !frame || !centerId || (query?.anchor && query.anchor !== centerId)) return null;
+
+  const origin = state.layer.chartOrigin();
+  const atOrigin = position => Array.isArray(position) && position.length === 3
+    && position.every((value, axis) => value === origin[axis]);
+  // The synthetic barycentric origin is defined even without a resident body.
+  if (frame.synthetic === true && centerId === 'synthetic-origin' && atOrigin([0, 0, 0]))
+    return {position:[...origin], path:null, offset:[0, 0, 0]};
+
+  const anchor = query?.anchor === centerId ? query.anchor_position_km : null;
+  if (!atOrigin(anchor) && !frame.objects.some(row =>
+    row.id === centerId && row.status === 'computed' && atOrigin(row.position))) return null;
+  const chart = state.layer.cameraChart(centerId);
+  return atOrigin(chart.position) ? chart : null;
+}
+
+function enterFlight(state) {
+  if (state.flight.enabled) return;
+  const radius = state.fullSolarOverview ? LOCAL_FLIGHT_RADIUS_KM
+    : Math.max(LOCAL_FLIGHT_RADIUS_KM, state.camera.position.distanceTo(state.controls.target) * 2e5);
+  if (!state.reference) {
+    const chart = currentFlightChart(state);
+    if (!chart) return;
+    state.bodyFocus = null;
+    state.reference = {...chart, radius, cameraOffset:physicalOffset(state.camera.position)};
+    state.apply();
+  } else if (!state.fullSolarOverview) {
+    state.reference.radius = Math.max(state.reference.radius, radius);
+  }
+  state.flight.setEnabled(true);
 }
 
 export default function PhysicalScene({ frame, bodies = [], bodyModels = null, centerId, overview, solarOverview = false, onError, sceneRef, onNeighborhood, focusVersion = 0, selectedId = null, onPick, flying = false, onFlightStatus, onPresented }) {
@@ -168,7 +204,8 @@ export default function PhysicalScene({ frame, bodies = [], bodyModels = null, c
           const offset = physicalOffset(camera.position);
           const origin=state.reference?state.reference.position.map((v,a)=>v+state.reference.offset[a]):null;
           const orbitRadius = camera.position.distanceTo(controls.target) * 2e5;
-          if(state.reference && !flight.enabled)state.reference.radius=Math.max(state.reference.radius,orbitRadius);
+          if(state.reference && !flight.enabled && !state.fullSolarOverview)
+            state.reference.radius=Math.max(state.reference.radius,orbitRadius);
           const radius = state.reference ? state.reference.radius : Math.max(2e6, orbitRadius);
           const previousNeighborhood=state.previousNeighborhood;
           const changed = !previousNeighborhood
@@ -188,7 +225,7 @@ export default function PhysicalScene({ frame, bodies = [], bodyModels = null, c
         const w = el.clientWidth || 800, h = el.clientHeight || 600;
         camera.aspect = w / h; camera.updateProjectionMatrix(); renderer.setSize(w, h);
         forceDraw = true;
-        if (state.fullSolarOverview && !flight.enabled
+        if (state.fullSolarOverview && !flight.enabled && !state.reference
             && camera.position.distanceTo(controls.target) < solarOverviewDistance(camera)) {
           camera.position.sub(controls.target).setLength(solarOverviewDistance(camera)).add(controls.target);
           controls.update();
@@ -279,13 +316,20 @@ export default function PhysicalScene({ frame, bodies = [], bodyModels = null, c
     state.props={frame,centerId,overview,bodies,selectedId,bodyModels};
     state.apply=()=>{
       const p=state.props;
+      state.chartReady = false;
       if(state.reference)state.reference.cameraOffset=physicalOffset(state.camera.position);
       try{
         if(p.frame?.objects?.length>4096){
           state.stellarEpoch=null;
           const version=(state.applyVersion||0)+1;state.applyVersion=version;
           state.layer.prepare(p.frame,p.centerId,p.overview,state.neighborhood,p.bodies,p.selectedId,state.reference)
-            .then(applied=>{if(applied && version===state.applyVersion){state.pendingDisplay={frame:p.frame,ready:frameReadyAt.get(p.frame)??performance.now()};onError(null,'frame');}})
+            .then(applied=>{
+              if (!applied || version !== state.applyVersion || sceneRef.current !== state) return;
+              state.chartReady = true;
+              state.pendingDisplay = {frame:p.frame, ready:frameReadyAt.get(p.frame) ?? performance.now()};
+              onError(null,'frame');
+              if (state.flightRequested) enterFlight(state);
+            })
             .catch(error=>{if(version===state.applyVersion){state.layer.update(null);state.displayedAt=null;presentedRef.current?.(null);onError(error.message,'frame');}});
           return false;
         }
@@ -293,7 +337,7 @@ export default function PhysicalScene({ frame, bodies = [], bodyModels = null, c
         state.layer.update(p.frame,p.centerId,p.overview,state.neighborhood,p.bodies,p.selectedId,state.reference,p.bodyModels);
         state.stellarEpoch=p.frame && p.frame.synthetic!==true ? p.frame.jd_tdb : null;
         applyBodyFocus(state);
-        if(p.frame && !state.reference)state.cameraChart=state.layer.cameraChart(p.centerId);
+        state.chartReady = Boolean(p.frame);
         return true;
       }catch(error){state.stellarEpoch=null;state.layer.update(null);onError(error.message,'frame');return false;}
     };
@@ -305,25 +349,10 @@ export default function PhysicalScene({ frame, bodies = [], bodyModels = null, c
       if (frame) onError(null, 'frame');
     }
   }, [frame, bodies, bodyModels, centerId, overview, sceneRef, onError, selectedId]);
-  useEffect(()=>{
-    const state=sceneRef.current;if(!state)return;
-    if(flying && !state.reference){
-      state.bodyFocus=null;
-      // Retain just three chart records, never an evicted sector/frame graph.
-      const chart=state.cameraChart||state.layer.cameraChart(centerId);
-      // Preserve the orbit's loading reach on handoff, including a zoomed-out
-      // view. Rebases/exit do not shrink it or change the physical camera.
-      state.reference={...chart,offset:[...chart.offset],
-        radius:Math.max(3e6,state.camera.position.distanceTo(state.controls.target)*2e5)};
-      state.reference.cameraOffset=physicalOffset(state.camera.position);
-      state.apply();
-    }
-    if(flying)state.reference.radius=Math.max(state.reference.radius,state.camera.position.distanceTo(state.controls.target)*2e5);
-    state.flight.setEnabled(flying);
-  },[flying,sceneRef]);
   useEffect(() => {
     const state = sceneRef.current;
     if (!state) return;
+    state.flight.setEnabled(false);
     state.flight.stop();state.reference=null;
     if(state.hasFocused){state.previousNeighborhood=null;state.neighborhood=null;}
     state.hasFocused=true;
@@ -349,5 +378,12 @@ export default function PhysicalScene({ frame, bodies = [], bodyModels = null, c
     }
     state.apply?.();
   }, [overview, fullSolarOverview, centerId, focusVersion, sceneRef]);
+  useEffect(() => {
+    const state = sceneRef.current;
+    if (!state) return;
+    state.flightRequested = flying;
+    if (flying) enterFlight(state);
+    else state.flight.setEnabled(false);
+  }, [flying, frame, centerId, overview, fullSolarOverview, focusVersion, sceneRef]);
   return <main ref={mount} className="viewport" tabIndex={0} aria-label="Проверенные геометрические центры" />;
 }

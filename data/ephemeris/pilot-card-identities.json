@@ -1,0 +1,13 @@
+{
+  "checked_at": "2026-12-12",
+  "columns": ["card_id", "body_id", "NAIF", "MPC", "body_kind", "card_kind"],
+  "cards": [
+    ["ceres", "ceres", 20000001, "1", "dwarf_planet", "dwarf_planet"],
+    ["1_ceres", "ceres", 20000001, "1", "dwarf_planet", "asteroid"],
+    ["2_pallas", "pallas", 20000002, "2", "asteroid", "asteroid"],
+    ["3_juno", "juno", 20000003, "3", "asteroid", "asteroid"],
+    ["4_vesta", "vesta", 20000004, "4", "asteroid", "asteroid"],
+    ["5_astraea", "astraea", 20000005, "5", "asteroid", "asteroid"],
+    ["10_hygiea", "hygiea", 20000010, "10", "asteroid", "asteroid"]
+  ]
+}

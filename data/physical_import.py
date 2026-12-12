@@ -21,15 +21,6 @@ SHA256 = re.compile(r'[0-9a-f]{64}\Z')
 MAX_MANIFEST_BYTES = 16 * 1024 * 1024
 MAX_ASSET_BYTES = 64 * 1024 * 1024
 REQUIRED_BODY = {'id', 'target', 'identity_type', 'model_id', 'name', 'kind', 'color', 'parent_id'}
-# The pilot Horizons receipts and the pinned catalog identify these legacy cards.
-# 1_ceres is the numbered SBDB entry for the same center as the curated Ceres card.
-PILOT_CARDS = {
-    'ceres': ('ceres', 20000001, '1', 'dwarf_planet', 'dwarf_planet'),
-    '1_ceres': ('ceres', 20000001, '1', 'dwarf_planet', 'asteroid'),
-    '2_pallas': ('pallas', 20000002, '2', 'asteroid', 'asteroid'),
-    '4_vesta': ('vesta', 20000004, '4', 'asteroid', 'asteroid'),
-    '10_hygiea': ('hygiea', 20000010, '10', 'asteroid', 'asteroid'),
-}
 LEGACY_CARD_IDENTITY_FIELDS = ('id', 'kind', 'scale', 'parent', 'name', 'latin', 'jpl_command',
                                'source', 'source_id', 'source_url', 'import_owner', 'input_sha256',
                                'adapter_version', 'normalization_version')
@@ -214,6 +205,9 @@ def add_body(db, body, coverage, audit_id, model):
         raise ValueError('too many aliases')
     record = {**body, 'id': oid, 'aliases': aliases, 'identifiers': keys, 'coverage': coverage}
     compact = _bounded(record, 4096, 'body metadata')
+    # Stored JSON has sorted keys. Use the same order on the first import
+    # and on updates, since the search string participates in the revision.
+    keys = dict(sorted(keys.items()))
     search = ' '.join((oid, body['name'], *aliases, *keys.values())).casefold()
     ordinal = existing[0] if existing else db.execute('SELECT coalesce(max(n), -1)+1 FROM source_bodies').fetchone()[0]
     db.execute('''INSERT INTO source_bodies VALUES (?,?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET
@@ -223,7 +217,7 @@ def add_body(db, body, coverage, audit_id, model):
     db.executemany('INSERT OR IGNORE INTO source_identifiers VALUES (?,?,?)',
                    ((namespace, value, oid) for namespace, value in keys.items()))
     aliases = {alias.strip().casefold() for alias in (oid, *aliases)}
-    for alias in aliases:
+    for alias in sorted(aliases):
         owner = db.execute('SELECT body_id FROM source_aliases WHERE alias=?', (alias,)).fetchone()
         if owner is not None and owner[0] != oid:
             raise ValueError(f'ambiguous alias: {alias}')
@@ -249,7 +243,7 @@ def _matches_sbdb_card(body, card, mpc):
             and isinstance(receipt, str) and SHA256.fullmatch(receipt) is not None)
 
 
-def validate_card_binding(db, catalog, bootstrap, solar_cards, oid, card_id):
+def validate_card_binding(db, catalog, bootstrap, solar_cards, pilot_cards, oid, card_id):
     """Check a requested card against the resolved physical center and catalog row."""
     body = json.loads(db.execute('SELECT record FROM source_bodies WHERE id=?', (oid,)).fetchone()[0])
     card = catalog.object(card_id)
@@ -262,8 +256,8 @@ def validate_card_binding(db, catalog, bootstrap, solar_cards, oid, card_id):
     if card_id in solar_cards:
         verified = (solar_cards[card_id] == (oid, target, kind, parent)
                     and (naif_matches or _matches_legacy_card(bootstrap, card_id, card)))
-    elif card_id in PILOT_CARDS:
-        canonical, naif, mpc, body_kind, card_kind = PILOT_CARDS[card_id]
+    elif card_id in pilot_cards:
+        canonical, naif, mpc, body_kind, card_kind = pilot_cards[card_id]
         verified = ((oid, target, kind, parent) == (canonical, naif, body_kind, 'sun')
                     and body['identifiers'].get('MPC', mpc) == mpc
                     and card.get('source_id') in (None, mpc)

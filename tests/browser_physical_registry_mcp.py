@@ -14,7 +14,9 @@ from browser_solar_publication_mcp import input_value
 BODIES = {
     'ceres': ('1 Ceres', 'Церера'),
     'pallas': ('2 Pallas', 'Паллада'),
+    'juno': ('3 Juno', 'Юнона'),
     'vesta': ('4 Vesta', 'Веста'),
+    'astraea': ('5 Astraea', 'Астрея'),
     'hygiea': ('10 Hygiea', 'Гигея'),
     'jupiter': ('jupiter', 'Jupiter'),
 }
@@ -47,7 +49,7 @@ window.fetch=async(input,options)=>{
   headers.delete('content-length');
   return new Response(JSON.stringify(manifest),{status:200,headers});
 };
-window.pilotSnapshot=(id,at,now=false)=>{
+window.pilotSnapshot=(id,at,now=false,checkCard=false)=>{
   const state=window.probeState(), frame=state?.props?.frame;
   if (!state || !frame || state.pendingDisplay || state.props.centerId!==id
       || state.displayedAt!==frame.evaluated_at) return null;
@@ -61,8 +63,19 @@ window.pilotSnapshot=(id,at,now=false)=>{
   const row=layer.rows.find(row=>row.id===id);
   const model=state.props.bodyModels?.get(id);
   if (!row || !model) return null;
+  const details={};
+  if (checkCard) {
+    const body=state.props.bodies.find(body=>body.id===id);
+    const panel=document.querySelector('.infoPanel');
+    const xyz='ICRF XYZ, км: '+row.position.map(v=>v.toFixed(3)).join(', ');
+    if (state.props.selectedId!==id || !body?.verifiedRegistry || body.registryRevision!==frame.registry_revision
+        || !panel?.textContent.includes('Координаты каталога:')
+        || !panel.textContent.includes(xyz)
+        || (now && !panel.textContent.includes('Момент положения UTC: '+state.displayedAt))) return null;
+    details.card={title:panel.querySelector('h1')?.textContent,card_id:body.card_id,target:body.target};
+  }
   const info=state.renderer.info;
-  return {at:state.displayedAt,age_ms,position:row.position,origin:layer.origin,
+  return {...details,at:state.displayedAt,age_ms,position:row.position,origin:layer.origin,
     revision:frame.revision,temporal_revision:frame.temporal_revision,registry_revision:frame.registry_revision,
     radius_km:lod.bodies.find(body=>body.id===id)?.radiusKm??null,
     meshes:lod.meshes,visible_meshes:lod.visible,texture_loads:lod.textureLoads,
@@ -82,8 +95,8 @@ def select(browser, query, name):
     browser.evaluate(f"()=>{{{matches}[0].click();return true;}}")
 
 
-def snapshot(browser, body, at=None, now=False):
-    args = json.dumps([body, at, now])
+def snapshot(browser, body, at=None, now=False, check_card=False):
+    args = json.dumps([body, at, now, check_card])
     return browser.evaluate("""async()=>{
       const deadline=performance.now()+42000;
       while(performance.now()<deadline){
@@ -167,14 +180,18 @@ def run(base, bodies, report_path):
         for oid in bodies:
             alias, name = BODIES[oid]
             select(browser, alias, name)
-            value = snapshot(browser, oid, SELECTED_AT)
+            number = int(alias.split()[0])
+            expected_card = {'title': name, 'target': 20000000 + number,
+                             'card_id': 'ceres' if oid == 'ceres' else f'{number}_{oid}'}
+            value = snapshot(browser, oid, SELECTED_AT, check_card=True)
             pinned_position(base, oid, value)
+            assert value['card'] == expected_card, (oid, value)
             assert value['radius_km'] > 0, (oid, value)
             report['samples'][oid] = value
-            browser.wait("document.querySelector('.infoPanel')?.textContent.includes('ICRF XYZ, км:')")
             browser.click('Сейчас')
-            live = snapshot(browser, oid, now=True)
+            live = snapshot(browser, oid, now=True, check_card=True)
             pinned_position(base, oid, live)
+            assert live['card'] == expected_card, (oid, live)
             assert live['position'] != value['position'], (oid, value, live)
             report['now_samples'][oid] = live
             browser.click('Пауза')

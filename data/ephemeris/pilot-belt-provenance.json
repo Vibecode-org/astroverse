@@ -1,0 +1,104 @@
+{
+  "checked_at": "2026-12-12",
+  "processing": "Removed requester metadata in the DAF comment area. Scientific records and descriptors are unchanged.",
+  "resources": [
+    {
+      "id": "juno",
+      "asset": "pilot-juno.bsp",
+      "source_url": "https://ssd.jpl.nasa.gov/api/horizons.api?format=json&COMMAND=%273%3B%27&EPHEM_TYPE=SPK&START_TIME=%272000-01-01%27&STOP_TIME=%272030-01-01%27&OBJ_DATA=NO",
+      "upstream_sha256": "746868a8ff363ba8cb0a43fcc249caeb04b5d63db4bf9a0ca989b5b394be0d13",
+      "installed_sha256": "b7699cf04b46440beaa8b5a7db3f5b64676d1f54a82fab179afd81622dc31405",
+      "source_epoch": null,
+      "api_version": "1.2",
+      "source_center_solution": "DE441",
+      "source_orbit_solution": "Horizons_SPK:JPL#144",
+      "frame": "NAIF 1 (J2000/ICRF)",
+      "center": 10,
+      "target": 20000003,
+      "spk_type": 21,
+      "raw_tdb_bounds_et": [
+        [
+          -43200.0,
+          557236800.0
+        ],
+        [
+          557236800.0,
+          946728000.0
+        ]
+      ],
+      "execution_date": "Sat Dec 12 12:26:54 2026 (Pasadena time)",
+      "source_orbit_perturbers": "SB441-N16"
+    },
+    {
+      "id": "astraea",
+      "asset": "pilot-astraea.bsp",
+      "source_url": "https://ssd.jpl.nasa.gov/api/horizons.api?format=json&COMMAND=%275%3B%27&EPHEM_TYPE=SPK&START_TIME=%272000-01-01%27&STOP_TIME=%272030-01-01%27&OBJ_DATA=NO",
+      "upstream_sha256": "01582ea1d39c936f624c6cdcb34a9963e6b297b6a52a15aca40cf84b01091743",
+      "installed_sha256": "06c4dba87b675771d0a5efa7b61fb5ac3ac2216aaab6969b5a322f5a1cb9dfbf",
+      "source_epoch": null,
+      "api_version": "1.2",
+      "source_center_solution": "DE441",
+      "source_orbit_solution": "Horizons_SPK:JPL#147",
+      "frame": "NAIF 1 (J2000/ICRF)",
+      "center": 10,
+      "target": 20000005,
+      "spk_type": 21,
+      "raw_tdb_bounds_et": [
+        [
+          -43200.0,
+          541598400.0
+        ],
+        [
+          541598400.0,
+          946728000.0
+        ]
+      ],
+      "execution_date": "Sat Dec 12 12:26:55 2026 (Pasadena time)",
+      "source_orbit_perturbers": "SB441-N16"
+    }
+  ],
+  "sbdb": {
+    "source": "NASA/JPL Small-Body Database (SBDB) API",
+    "version": "1.3",
+    "records": [
+      {
+        "id": "juno",
+        "url": "https://ssd-api.jpl.nasa.gov/sbdb.api?des=3&no-orbit=1",
+        "object": {
+          "des": "3",
+          "shortname": "3 Juno",
+          "orbit_id": "144",
+          "neo": false,
+          "spkid": "20000003",
+          "orbit_class": {
+            "code": "MBA",
+            "name": "Main-belt Asteroid"
+          },
+          "fullname": "3 Juno (A804 RA)",
+          "kind": "an",
+          "pha": false,
+          "prefix": null
+        }
+      },
+      {
+        "id": "astraea",
+        "url": "https://ssd-api.jpl.nasa.gov/sbdb.api?des=5&no-orbit=1",
+        "object": {
+          "spkid": "20000005",
+          "orbit_id": "147",
+          "kind": "an",
+          "pha": false,
+          "neo": false,
+          "shortname": "5 Astraea",
+          "orbit_class": {
+            "code": "MBA",
+            "name": "Main-belt Asteroid"
+          },
+          "des": "5",
+          "prefix": null,
+          "fullname": "5 Astraea (A845 XA)"
+        }
+      }
+    ]
+  }
+}

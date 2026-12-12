@@ -121,7 +121,14 @@ describe('physical experience',()=>{
     }));
     const view = render(<PhysicalApp />);
     await waitFor(() => expect(mocks.scene.bodyModels.get('sun')).toEqual(sun));
-    fireEvent.click(screen.getByRole('button', { name: 'Свободный полёт' }));
+    const startFlight = screen.getByRole('button', { name: 'Свободный полёт' });
+    mocks.positions = { frame:null, error:null };
+    view.rerender(<PhysicalApp />);
+    expect(startFlight.disabled).toBe(true);
+    mocks.positions = { frame:first, error:null };
+    view.rerender(<PhysicalApp />);
+    expect(startFlight.disabled).toBe(false);
+    fireEvent.click(startFlight);
     act(() => mocks.scene.onPick('sun'));
     expect(mocks.scene.centerId).toBe('earth');
     expect(mocks.scene.selectedId).toBe('sun');
@@ -133,6 +140,9 @@ describe('physical experience',()=>{
     expect(screen.queryByText(/ICRF XYZ, км/)).toBeNull();
     act(() => mocks.scene.onPresented(second));
     expect(screen.getByText('ICRF XYZ, км: 40.000, 50.000, 60.000')).toBeTruthy();
+    mocks.positions = { frame:null, error:null };
+    view.rerender(<PhysicalApp />);
+    expect(screen.getByRole('button', { name: 'Завершить полёт' }).disabled).toBe(false);
   });
   it('resolves either language to the same moon while keeping its namesake asteroid', async()=>{
     const dione={id:'moon-saturn-iv',name:'Dione',kind:'moon',identity_type:'body_center',target:604,parent_id:'saturn'};
