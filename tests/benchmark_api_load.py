@@ -395,7 +395,7 @@ def run(args):
     report = dict(version='api-load/1', created_utc=datetime.now(timezone.utc).isoformat(),
                   environment=dict(platform=platform.platform(), python=sys.version, sqlite=sqlite3.sqlite_version,
                                    cpu_count=os.cpu_count(), packages={name: importlib.metadata.version(name) for name in ('fastapi', 'uvicorn', 'starlette')},
-                                   source_sha256={name: digest_file(ROOT/name) for name in ('tests/benchmark_api_load.py', 'backend/app.py', 'backend/catalog_responses.py', 'data/streaming_catalog.py', 'data/runtime_catalog.py', 'data/incremental_catalog.py', 'backend/sector_api.py', 'backend/byte_cache.py', 'data/sectors.py', 'tests/benchmark_incremental.py')}),
+                                   source_sha256={name: digest_file(ROOT/name) for name in ('tests/benchmark_api_load.py', 'backend/app.py', 'backend/catalog.py', 'backend/http_api.py', 'backend/rate_limit.py', 'backend/catalog_responses.py', 'data/streaming_catalog.py', 'data/runtime_catalog.py', 'data/incremental_catalog.py', 'backend/sector_api.py', 'backend/byte_cache.py', 'data/sectors.py', 'tests/benchmark_incremental.py')}),
                   budgets_status='HTTP byte/object limits are contracts; latency/RSS/build/writer thresholds are proposed diagnostic checks, not accepted product SLA',
                   budgets=BUDGETS, matrix=dict(counts=args.counts,
                   concurrency=args.concurrency, repeats=args.repeats, requests_per_window=args.requests,

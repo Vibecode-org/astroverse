@@ -1,17 +1,20 @@
 """The remote cache never exposes a partial or unpinned release."""
 
 import hashlib
-from contextlib import redirect_stdout
+from contextlib import closing, redirect_stdout
 from http.client import IncompleteRead
 from io import BytesIO
 from io import StringIO
 import json
 from pathlib import Path
+import sqlite3
 from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
 
-from data.remote_release import MANIFEST, REQUIRED, TEMPORAL, _NoRedirect, generate_manifest, main, materialize
+from data.remote_release import (ASSETS, BASE_KERNEL, CATALOG, CATALOG_FILES, MANIFEST, PHYSICAL_CURRENT,
+                                 PHYSICAL_FILES, REQUIRED, REVISIONS, TEMPORAL, _NoRedirect, generate_manifest,
+                                 main, materialize)
 
 
 class Origin:
@@ -35,6 +38,102 @@ class RemoteReleaseTests(unittest.TestCase):
             destination.write_bytes(content)
         objects[MANIFEST] = generate_manifest(root)
         return objects
+
+    def stage_physical(self, root):
+        objects = self.stage(root)
+        objects.pop(TEMPORAL)  # Stale on disk, excluded from the new release.
+        assets = {}
+        for path in (BASE_KERNEL, 'data/ephemeris/solar-jup347.bsp'):
+            assets[path] = hashlib.sha256(objects[path]).hexdigest()
+        payload = b'pilot kernel'
+        digest = hashlib.sha256(payload).hexdigest()
+        assets['sha256:' + digest] = digest
+        revisions = {'registry_revision': 'a' * 64, 'temporal_revision': 'temporal-physical-' + 'b' * 64}
+        with closing(sqlite3.connect(root / 'stage.sqlite')) as db:
+            db.execute('CREATE TABLE metadata(key,value)')
+            db.executemany('INSERT INTO metadata VALUES (?,?)', [(k, json.dumps(v)) for k, v in revisions.items()])
+            db.execute('CREATE TABLE source_models(record)')
+            db.executemany('INSERT INTO source_models VALUES (?)', [
+                (json.dumps({'asset': asset, 'sha256': sha}),) for asset, sha in assets.items()])
+            db.commit()
+        database = (root / 'stage.sqlite').read_bytes()
+        sha = hashlib.sha256(database).hexdigest()
+        physical = {ASSETS + digest + '.bsp': payload, REVISIONS + sha + '.sqlite': database,
+                    PHYSICAL_CURRENT: json.dumps(dict(revisions, database_sha256=sha,
+                                                      format='astroverse-physical-publication/1')).encode()}
+        for crosswalk in PHYSICAL_FILES - {PHYSICAL_CURRENT}:
+            physical[crosswalk] = b'{"cards":[]}'
+        for name, data in physical.items():
+            path = root / name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(data)
+        (root / REVISIONS / ('f' * 64 + '.sqlite')).write_bytes(b'old')
+        (root / ASSETS / ('f' * 64 + '.bsp')).write_bytes(b'old')
+        return {**objects, **physical, MANIFEST: generate_manifest(root)}
+
+    def test_catalog_cache_is_separate_from_current_physical_release(self):
+        with TemporaryDirectory() as folder:
+            root = Path(folder)
+            objects = self.stage_physical(root / 'origin')
+            origin = Origin(objects)
+            digest = hashlib.sha256(objects[MANIFEST]).hexdigest()
+            args = ('https://example.test/release', digest, root / 'cache')
+            with patch('data.remote_release.build_opener', return_value=origin):
+                catalog, subset = materialize(*args, service='catalog')
+                self.assertCountEqual(origin.requests, CATALOG_FILES | {MANIFEST})
+                self.assertEqual(set(subset), CATALOG_FILES)
+                self.assertFalse((catalog / 'data/physical').exists())
+                origin.requests.clear()
+                physics, models = materialize(*args, service='physics')
+                self.assertCountEqual(origin.requests, set(objects) - CATALOG_FILES)
+                self.assertFalse((physics / CATALOG).exists())
+                self.assertIn(PHYSICAL_CURRENT, models)
+                origin.requests.clear()
+                target, files = materialize(*args)
+                self.assertNotEqual(catalog, target)
+                self.assertCountEqual(origin.requests, objects)
+                self.assertEqual(set(files), set(objects) - {MANIFEST})
+                self.assertNotIn(TEMPORAL, files)
+            with patch('data.remote_release.build_opener', side_effect=AssertionError('unexpected network')):
+                self.assertEqual(materialize(*args, service='catalog'), (catalog, subset))
+                (catalog / CATALOG).write_bytes(b'corrupt')
+                with self.assertRaisesRegex(ValueError, 'size mismatch'):
+                    materialize(*args, service='catalog')
+                self.assertEqual(materialize(*args), (target, files))
+
+    def test_conflicting_physical_files_are_never_published(self):
+        with TemporaryDirectory() as folder:
+            root = Path(folder)
+            objects = self.stage_physical(root / 'origin')
+            asset = next(path for path in objects if path.startswith(ASSETS))
+            for case, message in [('missing asset', 'resources do not match'),
+                                  ('wrong asset name', 'file path'),
+                                  ('wrong revision', 'revision does not match'),
+                                  ('wrong metadata', 'revision does not match'),
+                                  ('legacy index', 'conflicting physical'),
+                                  ('missing crosswalk', 'conflicting physical')]:
+                modified = objects.copy()
+                if case == 'missing asset':
+                    del modified[asset]
+                elif case == 'wrong asset name':
+                    modified[ASSETS + 'f' * 64 + '.bsp'] = modified.pop(asset)
+                elif case.startswith('wrong '):
+                    pointer = json.loads(modified[PHYSICAL_CURRENT])
+                    pointer['database_sha256' if case == 'wrong revision' else 'registry_revision'] = 'f' * 64
+                    modified[PHYSICAL_CURRENT] = json.dumps(pointer).encode()
+                elif case == 'legacy index':
+                    modified[TEMPORAL] = b'legacy'
+                else:
+                    del modified['data/ephemeris/pilot-card-identities.json']
+                index = json.loads(modified.pop(MANIFEST))
+                index['files'] = [{'path': path, 'bytes': len(data), 'sha256': hashlib.sha256(data).hexdigest()}
+                                  for path, data in modified.items()]
+                modified[MANIFEST] = json.dumps(index).encode()
+                digest = hashlib.sha256(modified[MANIFEST]).hexdigest()
+                with self.subTest(case=case), patch('data.remote_release.build_opener', return_value=Origin(modified)):
+                    with self.assertRaisesRegex(ValueError, message):
+                        materialize('https://example.test/release', digest, root / 'cache')
+                    self.assertFalse((root / 'cache' / digest).exists())
 
     def test_cached_release_can_be_reopened_without_origin(self):
         with TemporaryDirectory() as folder:

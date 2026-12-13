@@ -14,6 +14,26 @@ from starlette.background import BackgroundTask
 from data.catalog import encode_binary_catalog, encode_binary_catalog_v2
 
 
+def _json_chunks(index):
+    yield b"["
+    separator = b""
+    buffer = bytearray()
+    for payload in index.select(raw=True):
+        buffer.extend(separator + payload.encode())
+        if len(buffer) >= 65536:
+            yield bytes(buffer)
+            buffer.clear()
+        separator = b","
+    yield bytes(buffer) + b"]"
+
+
+def _stream(chunks, context):
+    try:
+        yield from chunks
+    finally:
+        context.__exit__(None, None, None)
+
+
 def disk_objects(request, q, kind, scale, version, *, catalog, cache, etag_matches,
                  cache_control, max_objects, max_bytes):
     # Keep the transaction alive until the streaming response is consumed.
@@ -24,41 +44,21 @@ def disk_objects(request, q, kind, scale, version, *, catalog, cache, etag_match
         key = ("legacy", revision, version, q, kind, scale)
         etag = '"' + hashlib.sha256(repr(key).encode()).hexdigest() + '"'
         headers = {"ETag": etag, "Cache-Control": cache_control, "Vary": "Accept"}
-        if not any((q, kind, scale)) and etag_matches(request.headers.get("if-none-match"), etag):
-            return Response(status_code=304, headers=headers)
-        if version != "json" and not any((q, kind, scale)):
-            headers.update({"X-Object-Count": str(index.metadata["object_count"]),
-                            "X-Catalog-Format": version,
-                            "Content-Length": str(index.binary_size(version))})
-            def stream_binary():
-                try:
-                    yield from index.binary(version)
-                finally:
-                    stream_context.__exit__(None, None, None)
-            stream_context = context
-            response = StreamingResponse(stream_binary(), media_type="application/octet-stream", headers=headers,
-                                         background=BackgroundTask(stream_context.__exit__, None, None, None))
-            context = None
-            return response
-        if version == "json" and not any((q, kind, scale)):
-            def stream_json():
-                try:
-                    yield b"["
-                    separator = b""
-                    buffer = bytearray()
-                    for payload in index.select(raw=True):
-                        buffer.extend(separator + payload.encode())
-                        if len(buffer) >= 65536:
-                            yield bytes(buffer)
-                            buffer.clear()
-                        separator = b","
-                    yield bytes(buffer) + b"]"
-                finally:
-                    stream_context.__exit__(None, None, None)
-            stream_context = context
-            response = StreamingResponse(stream_json(), media_type="application/json", headers=headers,
-                                         background=BackgroundTask(stream_context.__exit__, None, None, None))
-            context = None
+        if not any((q, kind, scale)):
+            if etag_matches(request.headers.get("if-none-match"), etag):
+                return Response(status_code=304, headers=headers)
+            if version == "json":
+                chunks = _json_chunks(index)
+                media_type = "application/json"
+            else:
+                headers.update({"X-Object-Count": str(index.metadata["object_count"]),
+                                "X-Catalog-Format": version,
+                                "Content-Length": str(index.binary_size(version))})
+                chunks = index.binary(version)
+                media_type = "application/octet-stream"
+            response = StreamingResponse(_stream(chunks, context), media_type=media_type, headers=headers,
+                                         background=BackgroundTask(context.__exit__, None, None, None))
+            context = None  # The response now owns the snapshot.
             return response
         payload = cache.get(key)
         if payload is None:

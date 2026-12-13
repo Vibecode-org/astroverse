@@ -242,7 +242,8 @@ def main():
             "ASTROVERSE_PHYSICAL_PATH": str(BOOTSTRAP_ROOT),
             "ASTROVERSE_RATE_EPHEMERIS": "0",
         }):
-            from backend import app as api
+            from backend import catalog as api
+            from backend.app import app
 
             clock = [UTC_START]
             transport = urllib.request.build_opener(urllib.request.ProxyHandler({}))
@@ -256,7 +257,7 @@ def main():
                 )
                 return transport.open(replacement, timeout=timeout)
 
-            observer = ObserveHTTP(api.app)
+            observer = ObserveHTTP(app)
             with socket.socket() as endpoint, patch.object(api, "utcnow", side_effect=lambda: clock[0]), \
                     patch("urllib.request.urlopen", side_effect=fake_urlopen):
                 endpoint.bind(("127.0.0.1", 0))

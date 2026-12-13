@@ -3,9 +3,40 @@
 `docker compose up --build -d` открывает рабочую SQLite (`DiskCatalog`)
 без сети, seed и `objects.json`.
 
+## Хранение эфемерид
+
+У офлайн-сборки есть два источника BSP. По умолчанию Docker берёт файлы
+из `data/ephemeris`. Если нужны только контейнеры, можно оставить в рабочем
+дереве 19 указателей Git LFS, а в локальном кэше — одну копию больших файлов.
+Для обычного клона с каталогом `.git/lfs/objects` задайте в корневом `.env`
+`ASTROVERSE_LFS_OBJECTS=.git/lfs/objects`. Передавайте только каталог объектов,
+поскольку Docker получает его как дополнительный контекст сборки.
+
+```bash
+git lfs fetch origin HEAD              # при отсутствии объектов в кэше
+python3 deploy/kernels.py compact      # Python 3.11+, из корня проекта
+docker compose up --build -d --wait
+```
+
+Скрипт сверяет размер и SHA-256 исходника и резервной копии с указателем
+из индекса Git до замены файлов. Изменённый BSP или неполный кэш останавливает
+операцию. Сборка восстанавливает файлы внутри образов физики и тестов.
+После обновления ветки используйте `git lfs fetch origin HEAD` для новых объектов.
+Для запуска физических расчётов напрямую из Python верните файлы командой
+`git lfs checkout`. Базовый DE440s, малые тела и научные эталоны остаются
+в поставке. При сборке из кэша не удаляйте объекты Git LFS.
+
+Если есть опубликованный [релиз SQLite и SPK](PLANET_VISUALS.md#отдельный-релиз-sqlite-и-spk),
+можно клонировать с `GIT_LFS_SKIP_SMUDGE=1` и запустить удалённый режим.
+Он хранит проверенные файлы в контейнерах. Для первого запуска нужен доступ к хранилищу.
+
 ## Жизненный цикл и поставка
 
-Default: `/app/data/runtime/catalog.sqlite`, named volume `catalog-runtime`.
+Рабочий том `catalog-runtime` сохранён для совместимости с существующими установками.
+Сервис `backend` открывает `/app/data/runtime/catalog.sqlite`. Сервис `physics`
+обслуживает отдельную SQLite в `/app/data/runtime/physical`. Каждый процесс
+проверяет свою публикацию при запуске. При явном импорте физический writer
+может читать карточки из каталога для проверки `card_id`.
 Пустой volume получает проверенную поставку; существующая БД сохраняется
 при restart/recreate/новом образе. `down` сохраняет volume; его удаление теряет patches.
 
@@ -34,7 +65,7 @@ make unit ARGS='run --rm unit python -m data.bootstrap_catalog prepare data/cata
 ## Публикация физических моделей
 
 Штатный образ содержит проверенную поставку `data/physical`. При первом
-запуске backend устанавливает её в `/app/data/runtime/physical` в том же
+запуске `physics` устанавливает её в `/app/data/runtime/physical` в том же
 именованном томе. Перезапуск и новый образ сохраняют активную пользовательскую
 публикацию. `catalog.sqlite` и физический комплект обновляются независимо.
 `ASTROVERSE_PHYSICAL_PATH` задаёт путь к комплекту внутри контейнера.
@@ -64,14 +95,14 @@ NAIF-идентификатор с совпадающим ID или подтве
 или неоднозначная связь отклоняет весь импорт до переключения `CURRENT`.
 
 ```bash
-docker compose run --rm --no-deps -w /app backend \
+docker compose run --rm --no-deps -w /app physics \
   python -m data.physical_publication verify
 docker compose run --rm --no-deps -w /app \
-  -v /tmp/ceres-candidate:/candidate:ro backend \
+  -v /tmp/ceres-candidate:/candidate:ro physics \
   python -m data.physical_publication publish --import /candidate/manifest.json \
   --expect-revision "$previous_revision"
-docker compose restart backend
-docker compose run --rm --no-deps -w /app backend \
+docker compose restart physics
+docker compose run --rm --no-deps -w /app physics \
   python -m data.physical_publication verify
 ```
 
@@ -133,7 +164,7 @@ Backup фиксирует ревизию под общим writer lock. Restore 
 контейнера (`objects.runtime.sqlite` либо фактический `ASTROVERSE_SECTOR_PATH`):
 
 ```bash
-docker compose stop backend frontend
+docker compose stop backend physics frontend
 docker compose cp backend:/app/data/objects.runtime.sqlite ./data/previous.runtime.sqlite
 docker compose build backend
 docker compose run --rm --no-deps -w /app \

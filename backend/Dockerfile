@@ -1,3 +1,11 @@
+FROM scratch AS lfs
+
+FROM python:3.12-slim AS kernels
+WORKDIR /app
+COPY data/ephemeris/*.bsp /app/data/ephemeris/
+COPY deploy/kernels.py /app/deploy/kernels.py
+RUN --mount=from=lfs,target=/lfs python /app/deploy/kernels.py expand --cache /lfs
+
 FROM python:3.12-slim AS service
 
 WORKDIR /app
@@ -24,18 +32,24 @@ CMD ["uvicorn", "app:app", "--host", "0.0.0.0", "--port", "8000"]
 FROM service AS remote
 USER astroverse
 
-FROM service AS runtime
-COPY data/ephemeris/*.bsp data/ephemeris/solar-registry.sqlite /app/data/ephemeris/
+FROM service AS offline
+WORKDIR /app
+COPY data/bootstrap/catalog.sqlite data/bootstrap/catalog.sqlite.manifest.json data/bootstrap/catalog.sqlite.sha256 data/bootstrap/release.json /app/data/bootstrap/
+RUN python -m data.bootstrap_catalog verify /app/data/bootstrap/catalog.sqlite
+
+FROM offline AS catalog
+USER astroverse
+CMD ["uvicorn", "backend.catalog:create_catalog_app", "--factory", "--host", "0.0.0.0", "--port", "8000"]
+
+FROM offline AS runtime
+COPY --from=kernels /app/data/ephemeris/ /app/data/ephemeris/
+COPY data/ephemeris/solar-registry.sqlite /app/data/ephemeris/
 COPY data/ephemeris/pilot*.json /app/data/ephemeris/
 COPY data/ephemeris/solar-card-identities.json /app/data/ephemeris/
-COPY data/bootstrap/catalog.sqlite data/bootstrap/catalog.sqlite.manifest.json data/bootstrap/catalog.sqlite.sha256 data/bootstrap/release.json /app/data/bootstrap/
 COPY data/physical /app/data/physical
 COPY data/visual/solar-visuals.sqlite /app/data/visual/
 COPY data/stellar/bright-stars.sqlite /app/data/stellar/
-# Verify the pinned local/offline delivery artifacts during the build.
-WORKDIR /app
-RUN python -m data.bootstrap_catalog verify /app/data/bootstrap/catalog.sqlite \
-    && python -m data.solar_visuals verify \
+RUN python -m data.solar_visuals verify \
     && python -m data.stellar_catalog verify \
     && python -m data.physical_publication --root /app/data/physical verify
 WORKDIR /app/backend

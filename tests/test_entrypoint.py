@@ -29,6 +29,28 @@ class EntrypointTests(unittest.TestCase):
         self.execute.assert_called_once_with("uvicorn", ["uvicorn", "app:app"])
         self.physical.assert_called_once_with()
 
+    def test_separate_services_prepare_only_their_own_resources(self):
+        with patch.object(sys, "argv", ["entrypoint", "uvicorn", "backend.physics:app"]):
+            entrypoint.main()
+        self.runtime.assert_not_called()
+        self.physical.assert_called_once_with()
+        self.physical.reset_mock()
+        with patch.object(sys, "argv", ["entrypoint", "uvicorn", "backend.catalog:create_catalog_app", "--factory"]):
+            entrypoint.main()
+        self.runtime.assert_called_once_with(full=False)
+        self.physical.assert_not_called()
+
+    def test_remote_catalog_skips_physics(self):
+        from data.remote_release import CATALOG
+        os.environ.update(ASTROVERSE_RELEASE_BASE_URL="https://example.test",
+                          ASTROVERSE_RELEASE_MANIFEST_SHA256="f" * 64)
+        with patch("data.remote_release.materialize", return_value=(Path("/catalog"), {})) as stage, \
+                patch("data.bootstrap_catalog.verify_bootstrap") as verify:
+            entrypoint.configure_remote_release(service="catalog")
+        self.assertEqual(stage.call_args.kwargs["service"], "catalog")
+        verify.assert_called_once()
+        self.assertEqual(os.environ["ASTROVERSE_SECTOR_PATH"], "/catalog/" + CATALOG)
+
     def test_runtime_failure_prevents_api_without_fallback(self):
         for error in (ValueError("unsupported schema"), OSError("missing publication"), sqlite3.DatabaseError("corrupt")):
             with self.subTest(error=error), self.assertLogs(entrypoint.LOG, level="ERROR"):

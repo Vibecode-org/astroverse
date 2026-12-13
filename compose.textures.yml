@@ -1,9 +1,13 @@
 # Use with docker-compose.yml to enable the dedicated S3 texture store.
+x-texture-keys: &texture-keys
+  RUSTFS_ACCESS_KEY: ${RUSTFS_ACCESS_KEY:?Set RUSTFS_ACCESS_KEY in .env}
+  RUSTFS_SECRET_KEY: ${RUSTFS_SECRET_KEY:?Set RUSTFS_SECRET_KEY in .env}
+
 services:
   texture-store:
     image: rustfs/rustfs:1.0.6
-    env_file: .env.textures
     environment:
+      <<: *texture-keys
       RUSTFS_VOLUMES: /data
       RUSTFS_CONSOLE_ENABLE: "false"
     volumes:
@@ -21,7 +25,7 @@ services:
   texture-publisher:
     image: amazon/aws-cli:2.37.0
     profiles: [texture-publish]
-    env_file: .env.textures
+    environment: *texture-keys
     entrypoint: ["/bin/sh", "/publish-textures.sh"]
     volumes:
       - ./deploy/publish-textures.sh:/publish-textures.sh:ro

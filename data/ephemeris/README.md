@@ -11,9 +11,9 @@ The five DE440s centers are Sun 10, Earth 399, Moon 301, Mercury 199 and Venus
 [API contract](../../docs/COORDINATES.md) · [Horizons evidence](../../docs/SOURCES.md)
 
 The solar baseline uses `solar-registry.sqlite` and 19 additional
-`solar-*.bsp` assets delivered through Git LFS. Run `git lfs pull` after updating
-an existing checkout. The baseline pins body identities, physical parents,
-segment chains and model SHA-256 hashes. The ordinary Docker image includes
+`solar-*.bsp` assets delivered through Git LFS. Use `git lfs pull` for direct Python work or
+[build from the LFS cache](../../docs/STARTUP.md#хранение-эфемерид) for Docker. The baseline pins body identities, physical parents,
+segment chains and model SHA-256 hashes. The offline physics image includes
 these assets and the active bootstrap in `data/physical`. Startup opens the
 published SQLite revision from the runtime volume.
 [Offline startup and publication](../../docs/STARTUP.md#публикация-физических-моделей)

@@ -90,7 +90,7 @@ window.releaseRollback=(gate)=>{
 
 
 def publication(action, argument=None):
-    cmd = ['docker', 'compose', '-p', PROJECT, 'exec', '-T', '-w', '/app', 'backend', 'python', '-', action]
+    cmd = ['docker', 'compose', '-p', PROJECT, 'exec', '-T', '-w', '/app', 'physics', 'python', '-', action]
     if argument is not None:
         cmd.append(argument)
     result = subprocess.run(cmd, input=STAGE, text=True, capture_output=True, check=False)

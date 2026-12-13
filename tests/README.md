@@ -7,6 +7,7 @@
 ## Основные команды
 
 ```bash
+python3 tests/check_gateway.py  # nginx, обе службы, ETag и распаковка gzip на :5173
 make test                      # build + все backend unittest
 make coverage                  # branches ≥95%, sectors 100%
 make unit ARGS='run --rm unit python -m unittest tests.test_catalog_backup -v'
@@ -239,9 +240,9 @@ is available. HTTP response limits are checked separately.
 и хеш реестра.
 
 ```bash
-docker compose -f docker-compose.yml -p av104-belt-release build backend
+docker compose -f docker-compose.yml -p av104-belt-release build physics
 docker compose -f docker-compose.yml -p av104-belt-release run --rm --no-deps -T -w /app \
-  -v "$PWD/tests/fixtures/physical-before-belt.json:/app/data/physical/CURRENT:ro" backend sh -ec '
+  -v "$PWD/tests/fixtures/physical-before-belt.json:/app/data/physical/CURRENT:ro" physics sh -ec '
   python -m data.physical_publication --root /tmp/replay install
   python -m data.physical_publication --root /tmp/replay publish --import data/ephemeris/pilot-add-belt.json
   python -m data.physical_publication --root /tmp/replay publish --import data/ephemeris/pilot-add-belt.json
@@ -300,13 +301,13 @@ Legacy HTTP поднимает Uvicorn и fake Horizons на случайных 
 ## Baseline DE440s temporal envelopes
 
 Legacy-индекс — `data/runtime/temporal.sqlite`. Для восстановления соберите
-и проверьте новый файл, задайте его путь внутри backend через
-`ASTROVERSE_REAL_TEMPORAL_PATH` и пересоздайте backend.
+и проверьте новый файл, задайте его путь внутри physics через
+`ASTROVERSE_REAL_TEMPORAL_PATH` и пересоздайте physics.
 
 ```bash
-docker compose run --rm --no-deps -w /app backend python -m data.real_temporal build /app/data/runtime/temporal-rebuilt.sqlite
-docker compose run --rm --no-deps -w /app backend python -m data.real_temporal verify /app/data/runtime/temporal-rebuilt.sqlite
-docker compose cp backend:/app/data/runtime/temporal.sqlite /tmp/de440-temporal.sqlite
+docker compose run --rm --no-deps -w /app physics python -m data.real_temporal build /app/data/runtime/temporal-rebuilt.sqlite
+docker compose run --rm --no-deps -w /app physics python -m data.real_temporal verify /app/data/runtime/temporal-rebuilt.sqlite
+docker compose cp physics:/app/data/runtime/temporal.sqlite /tmp/de440-temporal.sqlite
 python3 -m tests.verify_de440_envelopes /tmp/de440-temporal.sqlite
 make coverage
 (cd frontend && npm run test:coverage && npm run build)

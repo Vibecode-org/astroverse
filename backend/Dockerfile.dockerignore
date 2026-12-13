@@ -28,3 +28,5 @@
 !data/physical/assets/*.bsp
 **/__pycache__
 **/*.py[cod]
+!deploy/
+!deploy/kernels.py

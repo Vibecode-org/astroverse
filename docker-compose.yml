@@ -1,44 +1,77 @@
+x-api: &api
+  restart: unless-stopped
+  working_dir: /app
+  volumes:
+    - catalog-runtime:/app/data/runtime
+
+x-build: &build
+  context: .
+  dockerfile: backend/Dockerfile
+
+x-health: &health
+  interval: 10s
+  timeout: 5s
+  retries: 5
+  start_period: 30s
+
+x-catalog: &catalog
+  ASTROVERSE_CATALOG_MODE: ${ASTROVERSE_CATALOG_MODE:-offline}
+  ASTROVERSE_SECTOR_PATH: ${ASTROVERSE_SECTOR_PATH:-}
+  ASTROVERSE_CORS_ORIGINS: ${ASTROVERSE_CORS_ORIGINS:-}
+
 services:
   backend:
+    <<: *api
     build:
-      context: .
-      dockerfile: backend/Dockerfile
-    restart: unless-stopped
+      <<: *build
+      target: catalog
+    command: ["uvicorn", "backend.catalog:create_catalog_app", "--factory", "--host", "0.0.0.0", "--port", "8000"]
     environment:
-      ASTROVERSE_CATALOG_MODE: ${ASTROVERSE_CATALOG_MODE:-offline}
+      <<: *catalog
+      ASTROVERSE_BINARY_CACHE_BYTES: ${ASTROVERSE_BINARY_CACHE_BYTES:-8388608}
+      ASTROVERSE_SECTOR_CACHE_BYTES: ${ASTROVERSE_SECTOR_CACHE_BYTES:-8388608}
+      ASTROVERSE_SEARCH_LIMIT: ${ASTROVERSE_SEARCH_LIMIT:-500}
+      ASTROVERSE_RATE_OBJECTS: ${ASTROVERSE_RATE_OBJECTS:-600}
+      ASTROVERSE_RATE_SEARCH: ${ASTROVERSE_RATE_SEARCH:-600}
+      ASTROVERSE_RATE_EPHEMERIS: ${ASTROVERSE_RATE_EPHEMERIS:-20}
+      ASTROVERSE_CATALOG_PATH: ${ASTROVERSE_CATALOG_PATH:-}
+    healthcheck:
+      <<: *health
+      test: ["CMD", "python", "-m", "backend.healthcheck", "/api/health"]
+
+  physics:
+    <<: *api
+    build:
+      <<: *build
+      target: runtime
+      additional_contexts:
+        lfs: ${ASTROVERSE_LFS_OBJECTS:-./deploy}
+    command: ["uvicorn", "backend.physics:app", "--host", "0.0.0.0", "--port", "8000"]
+    environment:
+      <<: *catalog
       ASTROVERSE_PHYSICAL_PATH: ${ASTROVERSE_PHYSICAL_PATH:-}
       ASTROVERSE_REAL_TEMPORAL_PATH: ${ASTROVERSE_REAL_TEMPORAL_PATH:-}
-      ASTROVERSE_SECTOR_PATH: ${ASTROVERSE_SECTOR_PATH:-}
-      ASTROVERSE_CATALOG_PATH: ${ASTROVERSE_CATALOG_PATH:-}
-      ASTROVERSE_CORS_ORIGINS: ${ASTROVERSE_CORS_ORIGINS:-}
-    volumes:
-      - catalog-runtime:/app/data/runtime
     healthcheck:
-      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.build_opener(urllib.request.ProxyHandler({})).open('http://127.0.0.1:8000/api/health')"]
-      interval: 10s
-      timeout: 5s
-      retries: 5
-      start_period: 30s
+      <<: *health
+      test: ["CMD", "python", "-m", "backend.healthcheck", "/api/physics/health"]
 
   frontend:
-    build:
-      context: ./frontend
+    build: ./frontend
     environment:
+      ASTROVERSE_SPLIT_API: "1"
       ASTROVERSE_TEXTURE_ORIGIN: ${ASTROVERSE_TEXTURE_ORIGIN:-}
       ASTROVERSE_TEXTURE_ALLOW_HTTP: ${ASTROVERSE_TEXTURE_ALLOW_HTTP:-}
     ports:
-      # По умолчанию доступно всем устройствам в локальной сети.
-      # Только localhost: ASTROVERSE_BIND=127.0.0.1 docker compose up
       - "${ASTROVERSE_BIND:-0.0.0.0}:${ASTROVERSE_PORT:-5173}:8080"
     depends_on:
       backend:
         condition: service_healthy
+      physics:
+        condition: service_healthy
     restart: unless-stopped
     healthcheck:
+      <<: *health
       test: ["CMD", "wget", "-q", "-O", "-", "http://127.0.0.1:8080/"]
-      interval: 10s
-      timeout: 5s
-      retries: 5
 
 volumes:
   catalog-runtime:

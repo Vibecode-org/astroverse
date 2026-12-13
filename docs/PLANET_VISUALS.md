@@ -47,13 +47,19 @@
 HEAD и SHA-256 по GET для каждого объекта.
 
 `compose.textures.yml` добавляет RustFS с томом `texture-objects`. Ключи
-загрузки берутся из `.env.textures`. S3 и анонимное чтение доступны во
+загрузки берутся из корневого `.env` и передаются только в `texture-store` и
+`texture-publisher`. При миграции перенесите обе существующие строки `RUSTFS_*`
+из прежнего `.env.textures`. Сохраните их значения и установите права 600 на `.env`.
+S3 и анонимное чтение доступны во
 внутренней сети, консоль отключена.
 
 ```bash
-# Создайте файл один раз, с запретом перезаписи.
-(umask 077; set -C; printf 'RUSTFS_ACCESS_KEY=astroverse-%s\nRUSTFS_SECRET_KEY=%s\n' \
-  "$(openssl rand -hex 8)" "$(openssl rand -hex 32)" > .env.textures)
+# Только для нового хранилища. Существующие ключи оставьте без изменений.
+(umask 077; touch .env && chmod 600 .env &&
+  if ! grep -q '^RUSTFS_' .env; then
+    printf '\nRUSTFS_ACCESS_KEY=astroverse-%s\nRUSTFS_SECRET_KEY=%s\n' \
+      "$(openssl rand -hex 8)" "$(openssl rand -hex 32)" >> .env
+  fi)
 stage="$(mktemp -d /tmp/astroverse-textures.XXXXXXXX)"
 python3 tests/stage_visual_objects.py "$stage"
 docker compose -f docker-compose.yml -f compose.textures.yml up -d --wait texture-store
@@ -72,29 +78,37 @@ libjpeg-turbo 3.2.0. `--existing /tmp/normalized-maps` принимает гот
 
 ## Отдельный релиз SQLite и SPK
 
-Remote backend строится без научных активов, перед публикацией кэша проверяет
-манифест, размеры и SHA-256 файлов. В выпуск входят
-`data/bootstrap/{catalog.sqlite,catalog.sqlite.manifest.json,catalog.sqlite.sha256,release.json}`,
-`data/ephemeris/{de440s.bsp,solar-registry.sqlite,solar-*.bsp}` и
-`data/visual/solar-visuals.sqlite`, для звёзд добавьте
-`data/stellar/bright-stars.sqlite`. `data/runtime/solar-temporal.sqlite`
-опционален, индекс может строиться из SPK. Кэш находится в контейнере
-без рабочего тома SQLite.
+Оба сервиса собираются из цели `remote` без встроенных научных файлов.
+Каждый проверяет SHA-256 общего манифеста и загружает свою часть. У каталога
+четыре файла из `data/bootstrap`. Физика получает базовый реестр, проверенные
+BSP, визуальные данные и звёзды. Для действующего выпуска нужны также
+`data/physical/CURRENT`, указанная им SQLite, связанные BSP из `assets`
+и две таблицы привязок карточек. Генератор выбирает только активную ревизию
+и исключает прежний временной индекс. Для старых выпусков без `CURRENT`
+поддерживается `data/runtime/solar-temporal.sqlite` или его построение из SPK.
+
+На машине подготовки с распакованными BSP соберите манифест в отдельном
+каталоге с поддеревом `data/`. Можно использовать содержимое офлайн-образа
+`physics` без рабочего тома. В хранилище публикуйте только перечисленные
+в манифесте файлы с исходными путями и сам `manifest.json`.
 
 ```bash
 python3 -m data.remote_release /tmp/astroverse-release-stage
 ```
 
-Загрузите `data/` и `manifest.json` под неизменяемый HTTPS-префикс. Проверьте
-HEAD файлов и SHA-256 манифеста по GET. При смене выпуска меняйте URL и хеш
-вместе, сохраняя предыдущий префикс для отката.
+После публикации под неизменяемым HTTPS-префиксом укажите в корневом `.env`
+адрес и напечатанный SHA-256. При смене выпуска изменяйте оба значения вместе.
 
-```bash
-ASTROVERSE_RELEASE_BASE_URL=https://objects.example/release \
-ASTROVERSE_RELEASE_MANIFEST_SHA256='<manifest-sha256>' \
-ASTROVERSE_TEXTURE_ORIGIN=https://textures.example/astroverse \
-  docker compose -f docker-compose.yml -f compose.remote.yml up --build -d --wait --wait-timeout 480
+```dotenv
+COMPOSE_FILE=docker-compose.yml:compose.remote.yml
+ASTROVERSE_RELEASE_BASE_URL=https://objects.example/release
+ASTROVERSE_RELEASE_MANIFEST_SHA256=<64 символа SHA-256>
 ```
+
+Запуск выполняется командой `docker compose up --build -d --wait --wait-timeout 480`.
+Кэши находятся внутри контейнеров и создаются заново при их пересоздании.
+Рабочий том здесь не подключён. Возврат к офлайн-режиму сохраняет его содержимое.
+Для своего хранилища карт добавьте `:compose.textures.yml` в конец `COMPOSE_FILE`.
 
 Локальное HTTP-зеркало для тестов требует `ASTROVERSE_RELEASE_ALLOW_HTTP=1`
 и `ASTROVERSE_TEXTURE_ALLOW_HTTP=1`. Проверенный холодный выпуск загружал

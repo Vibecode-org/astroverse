@@ -16,4 +16,12 @@ if [ -n "$origin" ]; then
     fi
 fi
 
-printf 'set $texture_origin "%s";\n' "$origin" > /tmp/astroverse-texture-origin.conf
+physics=backend:8000
+if [ "${ASTROVERSE_SPLIT_API:-}" = 1 ]; then
+    physics=physics:8000
+fi
+
+{
+    printf 'set $texture_origin "%s";\n' "$origin"
+    printf 'set $physics_upstream %s;\n' "$physics"
+} > /tmp/astroverse-gateway.conf

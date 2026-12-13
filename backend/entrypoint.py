@@ -1,4 +1,4 @@
-"""Prepare the catalog before the Docker API process starts."""
+"""Prepare only the resources owned by the selected ASGI service."""
 
 import logging
 import os
@@ -19,7 +19,7 @@ def ensure_runtime(*, full):
     return open_catalog(full=full)
 
 
-def configure_remote_release():
+def configure_remote_release(*, service='combined'):
     base = os.environ.get('ASTROVERSE_RELEASE_BASE_URL', '')
     digest = os.environ.get('ASTROVERSE_RELEASE_MANIFEST_SHA256', '')
     if not base and not digest:
@@ -31,29 +31,36 @@ def configure_remote_release():
 
     root, files = materialize(
         base, digest, os.environ.get('ASTROVERSE_RELEASE_CACHE_DIR') or DEFAULT_CACHE,
-        allow_http=os.environ.get('ASTROVERSE_RELEASE_ALLOW_HTTP') == '1',
+        allow_http=os.environ.get('ASTROVERSE_RELEASE_ALLOW_HTTP') == '1', service=service,
     )
     # Select the verified release before loading any path-dependent modules.
     os.environ['ASTROVERSE_RELEASE_ROOT'] = str(root)
-    from data.bootstrap_catalog import verify_bootstrap
+    LOG.info('Using manifest-pinned remote release %s', digest)
+    if service != 'physics':
+        from data.bootstrap_catalog import verify_bootstrap
+        verify_bootstrap(root / CATALOG, release=root / CATALOG_RELEASE)
+        os.environ['ASTROVERSE_CATALOG_MODE'] = 'published'
+        os.environ['ASTROVERSE_SECTOR_PATH'] = str(root / CATALOG)
+    if service == 'catalog':
+        return
+
     from data.solar_visuals import payload
     from data.source_registry import REGISTRY
 
     model_ids = {REGISTRY.object(body_id)['model_id'] for body_id in REGISTRY.targets}
     ephemeris = {model['asset']: model['sha256'] for model in map(REGISTRY.model, model_ids)}
-    files_kernels = {path: entry['sha256'] for path, entry in files.items() if path.endswith('.bsp')}
+    files_kernels = {path: entry['sha256'] for path, entry in files.items()
+                     if path.startswith('data/ephemeris/') and path.endswith('.bsp')}
     if ephemeris != files_kernels:
         raise ValueError('remote release kernels do not match the expanded center registry')
-    verify_bootstrap(root / CATALOG, release=root / CATALOG_RELEASE)
     payload()
-    os.environ['ASTROVERSE_CATALOG_MODE'] = 'published'
-    os.environ['ASTROVERSE_SECTOR_PATH'] = str(root / CATALOG)
+    # Never mix a cached release with a writable publication from another pin.
+    os.environ.pop('ASTROVERSE_PHYSICAL_PATH', None)
     if TEMPORAL in files:
         os.environ['ASTROVERSE_REAL_TEMPORAL_PATH'] = str(root / TEMPORAL)
     else:
         # The real index will be derived locally from the same pinned kernels.
         os.environ.pop('ASTROVERSE_REAL_TEMPORAL_PATH', None)
-    LOG.info('Using manifest-pinned remote release %s', digest)
 
 
 def configure_physical_publication():
@@ -77,15 +84,20 @@ def main():
     # One-off commands (tests, explicit builds, shells) must not trigger a rebuild.
     if command[0] == "uvicorn":
         try:
-            configure_remote_release()
-
-            # The API import performs the full integrity check once; this
-            # entrypoint opens/bootstrap-publishes without a duplicate warm scan.
-            target = ensure_runtime(full=False)
-            LOG.info("Using SQLite catalog (%s): %s", os.environ.get('ASTROVERSE_CATALOG_MODE', 'offline'), target)
-            configure_physical_publication()
+            service = 'combined'
+            if 'backend.catalog:create_catalog_app' in command:
+                service = 'catalog'
+            elif 'backend.physics:app' in command:
+                service = 'physics'
+            configure_remote_release(service=service)
+            if service != 'physics':
+                # The API performs the full check once, on open.
+                target = ensure_runtime(full=False)
+                LOG.info("Using SQLite catalog: %s", target)
+            if service != 'catalog':
+                configure_physical_publication()
         except (ValueError, OSError, KeyError, TypeError, OverflowError, sqlite3.Error) as exc:
-            LOG.error("Catalog preparation failed; API will not start: %s", exc)
+            LOG.error("Service preparation failed; API will not start: %s", exc)
             return 1
 
     # Replace the entrypoint so Uvicorn receives Docker stop signals directly.

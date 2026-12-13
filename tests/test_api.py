@@ -26,15 +26,13 @@ os.environ["ASTROVERSE_CATALOG_PATH"] = str(ROOT / "data" / "catalog_seed.json")
 
 from fastapi.testclient import TestClient
 
-from backend import app as app_module
-from backend.app import app, fetch_jpl_vector
+from backend import catalog as app_module
+from backend.catalog import fetch_jpl_vector
 
 
 def isolated_app(catalog):
     """Build an app instance with an isolated in-memory catalog."""
-    importlib.reload(app_module)
-    app_module.CATALOG = catalog
-    return app_module.app
+    return app_module.create_catalog_app(catalog)
 
 
 class AppTests(unittest.TestCase):
@@ -51,6 +49,17 @@ class AppTests(unittest.TestCase):
              "facts": [], "mythology": "", "history": ""},
         ]
         self.client = TestClient(isolated_app(self.catalog))
+        self.service = self.client.app.state.catalog_service
+
+    def test_service_state_is_isolated_and_physics_routes_are_absent(self):
+        second = TestClient(isolated_app([]))
+        self.client.get("/api/objects?format=v2")
+        self.assertEqual(second.get("/api/health").json()["objects"], 0)
+        self.assertEqual(self.client.get("/api/health").json()["objects"], len(self.catalog))
+        self.assertFalse(second.app.state.catalog_service.memory.cache)
+        for route in ("/api/physics/health", "/api/positions/v1/contract", "/api/sources/v1/objects",
+                      "/api/visuals/v1/solar-system", "/api/stellar-sky"):
+            self.assertEqual(self.client.get(route).status_code, 404)
 
     def test_health_search_and_kind_keep_envelopes(self):
         resp = self.client.get("/api/health")
@@ -266,11 +275,11 @@ class AppTests(unittest.TestCase):
         second = self.client.get("/api/objects", headers=headers)
         self.assertEqual(first.status_code, 200)
         self.assertEqual(first.content, second.content)
-        self.assertEqual(len(app_module.BINARY_CACHE), 1)
+        self.assertEqual(len(self.service.memory.cache), 1)
 
     def test_rate_limit_returns_429(self):
-        app_module.RATE_LIMIT_RULES["/api/objects"] = (2, 60.0)
-        app_module.RATE_LIMIT_STATE.clear()
+        self.service.limiter.rules["/api/objects"] = (2, 60.0)
+        self.service.limiter.windows.clear()
         try:
             self.assertEqual(self.client.get("/api/objects").status_code, 200)
             self.assertEqual(self.client.get("/api/objects").status_code, 200)
@@ -278,8 +287,8 @@ class AppTests(unittest.TestCase):
             self.assertEqual(resp.status_code, 429)
             self.assertIn("Retry-After", resp.headers)
         finally:
-            app_module.RATE_LIMIT_RULES["/api/objects"] = (600, 60.0)
-            app_module.RATE_LIMIT_STATE.clear()
+            self.service.limiter.rules["/api/objects"] = (600, 60.0)
+            self.service.limiter.windows.clear()
 
     def test_binary_v1_is_default_and_v2_is_explicit(self):
         from data.catalog import BINARY_VERSION_V2, read_binary_catalog
@@ -340,10 +349,10 @@ class AppTests(unittest.TestCase):
         self.assertIsNone(parsed["parents"][0])
 
     def test_binary_cache_separates_v1_and_v2(self):
-        app_module.BINARY_CACHE.clear()
+        self.service.memory.cache.clear()
         self.client.get("/api/objects", headers={"Accept": "application/octet-stream"})
         self.client.get("/api/objects?format=v2")
-        formats = {key[0] for key in app_module.BINARY_CACHE}
+        formats = {key[0] for key in self.service.memory.cache}
         self.assertEqual(formats, {"v1", "v2"})
 
     def test_search_returns_compact_rows(self):
@@ -362,13 +371,13 @@ class AppTests(unittest.TestCase):
         self.assertEqual(self.client.get("/api/search?q=").json(), [])
 
     def test_search_respects_limit(self):
-        original = app_module.SEARCH_LIMIT
-        app_module.SEARCH_LIMIT = 1
+        original = self.service.search_limit
+        self.service.search_limit = 1
         try:
             resp = self.client.get("/api/search?q=e")
             self.assertEqual(len(resp.json()), 1)
         finally:
-            app_module.SEARCH_LIMIT = original
+            self.service.search_limit = original
 
     # ---- catalog index (search / by-id) ----
 
@@ -458,7 +467,7 @@ class AppTests(unittest.TestCase):
         b = self.client.get("/api/objects?kind=planet&format=v2").headers["etag"]
         self.assertNotEqual(a, b)
 
-        with patch.object(app_module, "CATALOG_REVISION", "999-1"):
+        with patch.object(self.service.memory, "revision", "999-1"):
             c = self.client.get("/api/objects?format=v2").headers["etag"]
         self.assertNotEqual(a, c)
 

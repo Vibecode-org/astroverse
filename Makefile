@@ -2,7 +2,7 @@
 SCENE ?= sectors
 LOAD_ARGS ?= --counts 100000 1000000 --concurrency 1 4 16 --repeats 3 --requests 128 --sustained-seconds 300
 ARGS ?=
-TEST_COMPOSE = docker compose -f tests/docker/compose.yml
+TEST_COMPOSE = docker compose $(if $(wildcard .env),--env-file .env) -f tests/docker/compose.yml
 UNIT = $(TEST_COMPOSE) -p astroverse-tests
 SCENES = $(TEST_COMPOSE) -p astroverse-scene
 ACCEPTANCE = $(TEST_COMPOSE) -p astroverse-acceptance --profile acceptance
@@ -30,7 +30,7 @@ scene:
 scene-down:
 	$(SCENES) --profile '*' down --remove-orphans
 acceptance-up:
-	docker compose build backend
+	docker compose -f docker-compose.yml -p astroverse-delivery build physics
 	@mkdir -p -m 777 "$${ASTROVERSE_BACKUP_DIR:-/tmp/astroverse-acceptance}"
 	$(ACCEPTANCE) up -d --wait
 acceptance-down:

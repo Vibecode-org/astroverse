@@ -48,12 +48,15 @@ data.catalog.load_catalog = forbidden
 data.build_catalog.build_enriched_catalog = forbidden
 data.streaming_catalog.build_streaming_index = forbidden
 with patch('urllib.request.urlopen', side_effect=forbidden):
-    from backend import app as api
+    from backend import catalog as api, memory_catalog
+    app = api.create_catalog_app()
+service = app.state.catalog_service
 from data.runtime_catalog import DiskCatalog
-assert isinstance(api.CATALOG, DiskCatalog)
+assert isinstance(service.catalog, DiskCatalog)
 assert not Path(os.environ['ASTROVERSE_CATALOG_PATH']).exists()
 DiskCatalog.__iter__ = forbidden
-api.build_catalog_index = forbidden
+memory_catalog.MemoryCatalog = forbidden
+api.MemoryCatalog = forbidden
 """
         script = textwrap.dedent(prefix) + "\nitems = " + repr(self.items) + "\n" + textwrap.dedent(checks)
         env = {**os.environ, "ASTROVERSE_CATALOG_MODE": "offline",
@@ -67,7 +70,7 @@ api.build_catalog_index = forbidden
     def test_health_full_streams_and_legacy_binary_order_without_json(self):
         self.run_api("""
             from data.catalog import encode_binary_catalog, encode_binary_catalog_v2
-            with TestClient(api.app) as client:
+            with TestClient(app) as client:
                 assert client.get('/api/health').json() == {'status': 'ok', 'objects': len(items)}
                 assert client.get('/api/objects').json() == items
                 for route, headers, encoder, version in (
@@ -80,9 +83,9 @@ api.build_catalog_index = forbidden
                     assert response.headers['x-catalog-format'] == version
                     assert response.headers['x-object-count'] == str(len(items))
                     assert int(response.headers['content-length']) == len(response.content)
-                assert api._CATALOG_INDEX['catalog'] is None
+                assert service.memory is None
                 try:
-                    api.catalog_index()
+                    memory_catalog.catalog_index(service.catalog)
                 except RuntimeError:
                     pass
                 else:
@@ -91,7 +94,7 @@ api.build_catalog_index = forbidden
 
     def test_search_detail_filters_and_legacy_validators_without_list_index(self):
         self.run_api("""
-            with TestClient(api.app) as client:
+            with TestClient(app) as client:
                 assert client.get('/api/search', params={'q': 'КИРИЛЛИЦА'}).json()[0]['id'] == 'earth'
                 assert client.get('/api/search', params={'q': 'star'}).json() == []
                 assert client.get('/api/objects/earth').json() == items[0]
@@ -107,22 +110,22 @@ api.build_catalog_index = forbidden
                     response = client.get(route, headers={'If-None-Match': validator})
                     assert response.status_code == 304 and response.content == b''
                 assert client.get(route, headers={'If-None-Match': '\"unrelated\"'}).status_code == 200
-                assert api._CATALOG_INDEX['catalog'] is None
+                assert service.memory is None
         """)
 
     def test_filtered_conditional_cannot_bypass_object_or_byte_budget(self):
         self.run_api("""
-            with TestClient(api.app) as client:
+            with TestClient(app) as client:
                 for version in ('json', 'v1', 'v2'):
                     route = '/api/objects?kind=star&format=' + version
                     accept = {'Accept': 'application/octet-stream'} if version == 'v1' else {}
                     valid = client.get(route, headers=accept)
                     assert valid.status_code == 200
-                    for budget, value in (('LEGACY_FILTER_MAX_OBJECTS', 1),
-                                          ('LEGACY_FILTER_MAX_BYTES', 1)):
+                    for budget, value in (('max_objects', 1),
+                                          ('max_bytes', 1)):
                         # New cache instances avoid a payload validated under old limits.
                         from backend.byte_cache import ByteLRU
-                        with patch.object(api, budget, value), patch.object(api, 'SERIALIZED_CACHE', ByteLRU(8192)):
+                        with patch.object(service, budget, value), patch.object(service, 'cache', ByteLRU(8192)):
                             for condition in ('*', valid.headers['etag'], 'W/' + valid.headers['etag']):
                                 response = client.get(route, headers={**accept, 'If-None-Match': condition})
                                 assert response.status_code == 413, (budget, version, response.status_code)
@@ -130,7 +133,7 @@ api.build_catalog_index = forbidden
 
     def test_snapshot_pages_keep_id_order_null_physics_and_time_rejection(self):
         self.run_api("""
-            with TestClient(api.app) as client:
+            with TestClient(app) as client:
                 route = '/api/spatial/v1/sectors/solar:system?limit=1'
                 first = client.get(route)
                 assert first.status_code == 200
@@ -150,7 +153,7 @@ api.build_catalog_index = forbidden
 
     def test_legacy_live_targets_are_selected_from_sqlite_without_full_iteration(self):
         self.run_api("""
-            with TestClient(api.app) as client:
+            with TestClient(app) as client:
                 with patch.object(api, 'fetch_jpl_vector', return_value={'x': 1, 'y': 2, 'z': 3}) as fetch:
                     response = client.get('/api/live-ephemeris')
                 assert response.status_code == 200

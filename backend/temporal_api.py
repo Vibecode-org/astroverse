@@ -1,12 +1,11 @@
 """Bounded requested-time selection using the shared position admission pool."""
-import hashlib
-import json
 import math
 import sqlite3
 import time as clock
 
 from fastapi import HTTPException, Query, Request
-from fastapi.responses import Response
+
+from backend.physics_responses import json_publication, publication_response
 from data.physical_hierarchy import attach_hierarchy
 from data.temporal_index import DISK_PROFILE, MAX_BYTES, MAX_MEMBERS, MAX_SECTORS, normalize_time
 
@@ -20,17 +19,11 @@ def install_temporal_api(router, etag_matches, work, get_index, compute):
             # Position responses retain the original capability preview. The
             # contract and paged registry expose the expanded membership.
             result['coordinates'] = dict(coordinates, supported_ids=coordinates['supported_ids'][:5])
-        payload = json.dumps(result, separators=(',', ':'), allow_nan=False).encode()
-        if len(payload) > MAX_BYTES:
-            raise HTTPException(413, 'Temporal position response byte budget exceeded')
-        etag = '"' + hashlib.sha256(payload).hexdigest() + '"'
-        duration = (clock.perf_counter()-request.state.temporal_started)*1000
+        payload, etag = json_publication(result, MAX_BYTES, 'Temporal position response byte budget exceeded')
+        duration = (clock.perf_counter() - request.state.temporal_started) * 1000
         metric = 'temporal' if request.url.path.endswith('/nearby') else 'positions'
-        headers = {'Server-Timing': f'{metric};dur={duration:.3f}', 'ETag': etag, 'Cache-Control': 'public, max-age=0, must-revalidate',
-                   'X-Coordinate-Contract': 'positions/1'}
-        if etag_matches(request.headers.get('if-none-match'), etag):
-            return Response(status_code=304, headers=headers)
-        return Response(payload, media_type='application/json', headers=headers)
+        headers = {'Server-Timing': f'{metric};dur={duration:.3f}', 'X-Coordinate-Contract': 'positions/1'}
+        return publication_response(request, etag_matches, payload, etag, headers=headers)
 
     def check(snapshot, revision, temporal_revision, cancelled):
         from backend.position_work import PositionWorkCancelled

@@ -6,10 +6,12 @@ x-test-image: &test-image
     context: ../..
     dockerfile: tests/Dockerfile
     target: test
+    additional_contexts:
+      lfs: ../../${ASTROVERSE_LFS_OBJECTS:-deploy}
   working_dir: /app
 
 x-health: &health
-  test: ["CMD", "python", "-c", "import urllib.request; urllib.request.build_opener(urllib.request.ProxyHandler({})).open('http://127.0.0.1:8000/api/health')"]
+  test: ["CMD", "python", "-m", "backend.healthcheck", "/api/health"]
   interval: 2s
   timeout: 5s
   retries: 60
@@ -70,7 +72,7 @@ services:
 
   runtime:
     profiles: [acceptance]
-    image: ${ASTROVERSE_DELIVERY_IMAGE:-astroverse-backend:latest}
+    image: ${ASTROVERSE_DELIVERY_IMAGE:-astroverse-delivery-physics:latest}
     network_mode: none
     working_dir: /app
     command: ["uvicorn", "backend.app:app", "--host", "0.0.0.0", "--port", "8000"]

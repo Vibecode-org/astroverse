@@ -5,7 +5,8 @@
 
 # Local environment overrides
 .env
-.env.textures
+.env.*
+!.env.example
 
 # Local agent memory: not part of the project, never commit
 .agent/

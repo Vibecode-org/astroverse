@@ -5,8 +5,8 @@ import json
 import sqlite3
 
 from fastapi import HTTPException, Request
-from fastapi.responses import Response
 
+from backend.physics_responses import publication_response
 from data.solar_visuals import PATH, payload
 
 
@@ -23,7 +23,4 @@ def install_visual_api(app, etag_matches, path=PATH):
         except (OSError, ValueError, KeyError, TypeError, OverflowError, sqlite3.Error) as exc:
             raise HTTPException(503, 'Solar visual publication unavailable',
                                 headers={'Cache-Control': 'no-store'}) from exc
-        headers = {'ETag': etag, 'Cache-Control': 'public, max-age=0, must-revalidate'}
-        if etag_matches(request.headers.get('if-none-match'), etag):
-            return Response(status_code=304, headers=headers)
-        return Response(encoded, media_type='application/json', headers=headers)
+        return publication_response(request, etag_matches, encoded, etag)

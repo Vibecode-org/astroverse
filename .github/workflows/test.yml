@@ -15,6 +15,14 @@ jobs:
           tar --exclude=.git --exclude=data/catalog_seed.json --exclude=data/objects.json -cf - . | tar -xf - -C "$runtime_context"
           docker build -f "$runtime_context/backend/Dockerfile" -t astroverse-backend:latest "$runtime_context"
           docker run --rm --entrypoint python astroverse-backend:latest -c 'from pathlib import Path; assert not Path("/app/data/catalog_seed.json").exists(); assert not Path("/app/data/objects.json").exists(); assert not Path("/app/tests").exists()'
+      - name: Check split services via nginx
+        env:
+          ASTROVERSE_BIND: 127.0.0.1
+        run: |
+          docker compose -p astroverse-ci up --build -d --wait
+          docker compose -p astroverse-ci exec -T backend python -c 'from pathlib import Path; assert not Path("/app/data/ephemeris").exists()'
+          python3 tests/check_gateway.py
+          docker compose -p astroverse-ci down
       - name: Backend coverage and strict sector coverage
         run: make coverage
   frontend:

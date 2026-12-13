@@ -19,8 +19,7 @@ from data.catalog import encode_binary_catalog, encode_binary_catalog_v2
 from data.coordinates import coordinate_contract, snapshot_coordinates
 from data.runtime_catalog import DiskCatalog
 from data.sectors import ResultLimitExceeded, SectorIndex, build_sector_index, physical_position
-from tests.test_api import isolated_app
-from backend import app as api
+from backend import catalog as api
 from tests.test_sectors import star
 
 
@@ -236,42 +235,43 @@ class SpatialTests(unittest.TestCase):
         self.assertEqual(self.nearby().status_code, 503)
 
     def test_runtime_legacy_json_search_details_and_binary_bytes(self):
-        client = TestClient(isolated_app([]))
-        with patch.object(api, "CATALOG", self.disk):
-            self.assertEqual(client.get("/api/health").json()["objects"], len(self.items))
-            self.assertEqual(client.get("/api/objects").json(), self.items)
-            self.assertEqual(client.get("/api/objects/a").json(), self.items[1])
-            self.assertEqual(client.get("/api/objects/absent").status_code, 404)
-            self.assertEqual(client.get("/api/search?q=кириллица").json()[0]["id"], "b")
-            self.assertEqual(client.get("/api/search?q=").json(), [])
-            self.assertEqual(client.get("/api/objects?q=%20%20").json(), [])
-            self.assertEqual(client.get("/api/objects?q=кириллица&kind=&scale=").json(), [self.items[0]])
-            self.assertEqual(api.matching_items("Кириллица"), [self.items[0]])
-            self.assertEqual(list(self.disk), self.items)
-            for version, encoder, headers in (("v2", encode_binary_catalog_v2, {}),
-                                              ("v1", encode_binary_catalog, {"Accept": "application/octet-stream"})):
-                url = "/api/objects" + ("?format=v2" if version == "v2" else "")
-                first = client.get(url, headers=headers)
-                self.assertEqual(first.content, encoder(self.items))
-                self.assertEqual(int(first.headers["content-length"]), len(first.content))
-                self.assertEqual(first.headers["x-object-count"], str(len(self.items)))
-                self.assertEqual(client.get(url, headers={**headers, "If-None-Match": first.headers["etag"]}).status_code, 304)
-                for _ in range(2):
-                    filtered = client.get(url + ("&" if "?" in url else "?") + "kind=exoplanet", headers=headers)
-                    self.assertEqual(filtered.content, encoder([self.items[4]]))
-                    self.assertEqual(filtered.headers["x-object-count"], "1")
-            self.assertEqual(client.get("/api/objects?scale=solar").json(), [self.items[-1]])
-            with patch.object(api, "LEGACY_FILTER_MAX_OBJECTS", 1):
-                self.assertEqual(client.get("/api/objects?kind=star").status_code, 413)
-            with patch.object(api, "LEGACY_FILTER_MAX_BYTES", 2):
-                self.assertEqual(client.get("/api/objects?q=far").status_code, 413)
+        client = TestClient(api.create_catalog_app(self.disk))
+        service = client.app.state.catalog_service
+        self.assertEqual(client.get("/api/health").json()["objects"], len(self.items))
+        self.assertEqual(client.get("/api/objects").json(), self.items)
+        self.assertEqual(client.get("/api/objects/a").json(), self.items[1])
+        self.assertEqual(client.get("/api/objects/absent").status_code, 404)
+        self.assertEqual(client.get("/api/search?q=кириллица").json()[0]["id"], "b")
+        self.assertEqual(client.get("/api/search?q=").json(), [])
+        self.assertEqual(client.get("/api/objects?q=%20%20").json(), [])
+        self.assertEqual(client.get("/api/objects?q=кириллица&kind=&scale=").json(), [self.items[0]])
+        self.assertEqual(client.get("/api/objects", params={"q": "Кириллица"}).json(), [self.items[0]])
+        self.assertEqual(list(self.disk), self.items)
+        for version, encoder, headers in (("v2", encode_binary_catalog_v2, {}),
+                                          ("v1", encode_binary_catalog, {"Accept": "application/octet-stream"})):
+            url = "/api/objects" + ("?format=v2" if version == "v2" else "")
+            first = client.get(url, headers=headers)
+            self.assertEqual(first.content, encoder(self.items))
+            self.assertEqual(int(first.headers["content-length"]), len(first.content))
+            self.assertEqual(first.headers["x-object-count"], str(len(self.items)))
+            self.assertEqual(client.get(url, headers={**headers, "If-None-Match": first.headers["etag"]}).status_code, 304)
+            for _ in range(2):
+                filtered = client.get(url + ("&" if "?" in url else "?") + "kind=exoplanet", headers=headers)
+                self.assertEqual(filtered.content, encoder([self.items[4]]))
+                self.assertEqual(filtered.headers["x-object-count"], "1")
+        self.assertEqual(client.get("/api/objects?scale=solar").json(), [self.items[-1]])
+        with patch.object(service, "max_objects", 1):
+            self.assertEqual(client.get("/api/objects?kind=star").status_code, 413)
+        with patch.object(service, "max_bytes", 2):
+            self.assertEqual(client.get("/api/objects?q=far").status_code, 413)
 
     def test_disk_search_cache_normalizes_queries_and_isolates_publications(self):
         from data.runtime_catalog import Snapshot
-        client = TestClient(isolated_app([]))
+        client = TestClient(api.create_catalog_app(self.disk))
+        service = client.app.state.catalog_service
         cache = ByteLRU(8192)
         original = Snapshot.select
-        with patch.object(api, "CATALOG", self.disk), patch.object(api, "SERIALIZED_CACHE", cache):
+        with patch.object(service, "cache", cache):
             with patch.object(Snapshot, "select", autospec=True, side_effect=original) as selected:
                 first = client.get('/api/search?q=КИРИЛЛИЦА').json()
                 self.assertEqual(client.get('/api/search?q=%20кириллица%20').json(), first)
@@ -294,11 +294,11 @@ class SpatialTests(unittest.TestCase):
     def test_disk_search_stays_bounded_when_legacy_config_disables_limit(self):
         self.items = [star(f"star{i}", None) for i in range(600)]
         self.build()
-        client = TestClient(isolated_app([]))
-        with patch.object(api, "CATALOG", self.disk):
-            for configured, expected in ((0, 500), (-1, 500), (1000, 500), (1, 1)):
-                with patch.object(api, "SEARCH_LIMIT", configured):
-                    self.assertEqual(len(client.get("/api/search?q=star").json()), expected)
+        client = TestClient(api.create_catalog_app(self.disk))
+        service = client.app.state.catalog_service
+        for configured, expected in ((0, 500), (-1, 500), (1000, 500), (1, 1)):
+            with patch.object(service, "search_limit", configured):
+                self.assertEqual(len(client.get("/api/search?q=star").json()), expected)
 
 
 class ByteCacheTests(unittest.TestCase):

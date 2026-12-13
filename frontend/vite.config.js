@@ -3,7 +3,8 @@ import { defineConfig, loadEnv } from 'vite';
 import react from '@vitejs/plugin-react';
 
 export default defineConfig(({mode}) => {
-  const env = loadEnv(mode, fileURLToPath(new URL('..', import.meta.url)), 'ASTROVERSE_TEXTURE_');
+  const envDir = fileURLToPath(new URL('..', import.meta.url));
+  const env = loadEnv(mode, envDir, 'ASTROVERSE_TEXTURE_');
   const proxy = {'/api': {target:'http://127.0.0.1:8000', changeOrigin:true}};
   if (env.ASTROVERSE_TEXTURE_ORIGIN) {
     const origin = new URL(env.ASTROVERSE_TEXTURE_ORIGIN);
@@ -20,5 +21,5 @@ export default defineConfig(({mode}) => {
     };
   }
   const options = {host:true, port:5173, proxy};
-  return {plugins:[react()], server:options, preview:options};
+  return {envDir, plugins:[react()], server:options, preview:options};
 });
