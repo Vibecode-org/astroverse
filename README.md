@@ -55,6 +55,7 @@ docker compose logs -f backend physics
 | Статус и приоритеты | [ROADMAP](ROADMAP.md) |
 | Команды и результаты проверок | [tests/README](tests/README.md) · [TEST_COVERAGE](docs/TEST_COVERAGE.md) |
 | Координаты и источники | [COORDINATES](docs/COORDINATES.md) · [SOURCES](docs/SOURCES.md) |
+| Обзорные орбиты астероидов, пилот вне рабочей сцены | [Импорт JPL в SQLite](tests/README.md#пилот-обзорных-орбит-sbdb) · [Замеры на 1,4 млн орбит](docs/TEST_COVERAGE.md#пилот-обзорных-орбит) |
 | Физическая сцена | [PHYSICAL_STREAMING](docs/PHYSICAL_STREAMING.md) · [HIERARCHY](docs/HIERARCHY.md) · [PHYSICAL_LOD](docs/PHYSICAL_LOD.md) · [S100K](docs/S100K.md) |
 | Справочный каталог | [SECTORS](docs/SECTORS.md) · [BINARY_CATALOG](docs/BINARY_CATALOG.md) |
 | Работа с репозиторием | [AGENTS](AGENTS.md) |

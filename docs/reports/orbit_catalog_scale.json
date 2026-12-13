@@ -1,0 +1,226 @@
+{
+  "query": {
+    "sb-kind": "a",
+    "sb-class": "MBA",
+    "full-prec": "1",
+    "sort": "spkid"
+  },
+  "runs": [
+    {
+      "limit": 100000,
+      "checked_at_utc": "2026-12-13T11:35:16+00:00",
+      "system": [
+        "Darwin",
+        "arm64",
+        "3.12.16",
+        "3.54.1",
+        "3.3.0",
+        "yajl2_c"
+      ],
+      "sbdb": {
+        "format": "astroverse-sbdb-orbits/1",
+        "signature": {
+          "source": "NASA/JPL SBDB (Small-Body DataBase) Query API",
+          "version": "1.0"
+        },
+        "fields": [
+          "spkid",
+          "pdes",
+          "orbit_id",
+          "epoch",
+          "equinox",
+          "a",
+          "e",
+          "i",
+          "om",
+          "w",
+          "ma",
+          "n"
+        ],
+        "source_url": "https://ssd-api.jpl.nasa.gov/sbdb_query.api",
+        "sha256": "4008c75cad5c7d29c9f60bc347406ef7d49835f471a528f7d1b90244feb354da",
+        "bytes": 18646330,
+        "matching_count": 1412916,
+        "modeled": 100000,
+        "missing": 0,
+        "unsupported": 0,
+        "returned": 100000,
+        "origin": "Sun",
+        "frame": "ecliptic J2000",
+        "time_scale": "TDB",
+        "units": {
+          "epoch": "JD",
+          "a": "au",
+          "e": "1",
+          "i": "deg",
+          "om": "deg",
+          "w": "deg",
+          "ma": "deg",
+          "n": "deg/day"
+        },
+        "accuracy": null
+      },
+      "sqlite_bytes": 10854400,
+      "build_seconds": 2.179,
+      "build_peak_rss_mib": 30.7,
+      "warm_lookup_and_propagate": {
+        "queries": 100,
+        "ids_per_query": 128,
+        "seed": 104,
+        "jd_tdb": 2461230.5,
+        "plan": "SEARCH orbits USING INTEGER PRIMARY KEY (rowid=?)",
+        "p50_ms": 0.668,
+        "p95_ms": 0.683,
+        "max_ms": 0.775
+      },
+      "process_peak_rss_mib": 31.98
+    },
+    {
+      "limit": 1000000,
+      "checked_at_utc": "2026-12-13T11:35:38+00:00",
+      "system": [
+        "Darwin",
+        "arm64",
+        "3.12.16",
+        "3.54.1",
+        "3.3.0",
+        "yajl2_c"
+      ],
+      "sbdb": {
+        "format": "astroverse-sbdb-orbits/1",
+        "signature": {
+          "source": "NASA/JPL SBDB (Small-Body DataBase) Query API",
+          "version": "1.0"
+        },
+        "fields": [
+          "spkid",
+          "pdes",
+          "orbit_id",
+          "epoch",
+          "equinox",
+          "a",
+          "e",
+          "i",
+          "om",
+          "w",
+          "ma",
+          "n"
+        ],
+        "source_url": "https://ssd-api.jpl.nasa.gov/sbdb_query.api",
+        "sha256": "6a7e8c184f56f191614ad47c5825c8775807769d83b140b5dcab9c43070a2446",
+        "bytes": 186250679,
+        "matching_count": 1412916,
+        "modeled": 1000000,
+        "missing": 0,
+        "unsupported": 0,
+        "returned": 1000000,
+        "origin": "Sun",
+        "frame": "ecliptic J2000",
+        "time_scale": "TDB",
+        "units": {
+          "epoch": "JD",
+          "a": "au",
+          "e": "1",
+          "i": "deg",
+          "om": "deg",
+          "w": "deg",
+          "ma": "deg",
+          "n": "deg/day"
+        },
+        "accuracy": null
+      },
+      "sqlite_bytes": 108777472,
+      "build_seconds": 21.659,
+      "build_peak_rss_mib": 30.56,
+      "warm_lookup_and_propagate": {
+        "queries": 100,
+        "ids_per_query": 128,
+        "seed": 104,
+        "jd_tdb": 2461230.5,
+        "plan": "SEARCH orbits USING INTEGER PRIMARY KEY (rowid=?)",
+        "p50_ms": 0.753,
+        "p95_ms": 0.847,
+        "max_ms": 1.01
+      },
+      "process_peak_rss_mib": 32.3
+    },
+    {
+      "limit": 2000000,
+      "checked_at_utc": "2026-12-13T11:38:08+00:00",
+      "system": [
+        "Darwin",
+        "arm64",
+        "3.12.16",
+        "3.54.1",
+        "3.3.0",
+        "yajl2_c"
+      ],
+      "sbdb": {
+        "format": "astroverse-sbdb-orbits/1",
+        "signature": {
+          "source": "NASA/JPL SBDB (Small-Body DataBase) Query API",
+          "version": "1.0"
+        },
+        "fields": [
+          "spkid",
+          "pdes",
+          "orbit_id",
+          "epoch",
+          "equinox",
+          "a",
+          "e",
+          "i",
+          "om",
+          "w",
+          "ma",
+          "n"
+        ],
+        "source_url": "https://ssd-api.jpl.nasa.gov/sbdb_query.api",
+        "sha256": "216344fefb98b780bbb41d31e47eb16eb2e9f41d3380092ed66dad5fa4fb308a",
+        "bytes": 260427474,
+        "matching_count": 1412916,
+        "returned": 1412916,
+        "modeled": 1412916,
+        "missing": 0,
+        "unsupported": 0,
+        "origin": "Sun",
+        "frame": "ecliptic J2000",
+        "time_scale": "TDB",
+        "units": {
+          "epoch": "JD",
+          "a": "au",
+          "e": "1",
+          "i": "deg",
+          "om": "deg",
+          "w": "deg",
+          "ma": "deg",
+          "n": "deg/day"
+        },
+        "accuracy": null
+      },
+      "sqlite_bytes": 154996736,
+      "build_seconds": 31.77,
+      "build_peak_rss_mib": 30.78,
+      "warm_lookup_and_propagate": {
+        "queries": 100,
+        "ids_per_query": 128,
+        "seed": 104,
+        "jd_tdb": 2461230.5,
+        "plan": "SEARCH orbits USING INTEGER PRIMARY KEY (rowid=?)",
+        "p50_ms": 0.821,
+        "p95_ms": 0.934,
+        "max_ms": 1.105
+      },
+      "process_peak_rss_mib": 30.78
+    }
+  ],
+  "full_sample_epoch_summary": {
+    "min_jd_tdb": 2429540.5,
+    "max_jd_tdb": 2461200.5,
+    "distinct_epochs": 3980,
+    "at_latest": 1341251,
+    "earlier": 71665,
+    "older_than_365_days": 47611,
+    "older_than_1826_days": 38996
+  }
+}

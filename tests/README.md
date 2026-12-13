@@ -395,3 +395,73 @@ Chrome проверяет центр, диаметр, глубину солне�
 сцены. Для диска меньше пикселя замеряется сумма линейных вкладов
 RGBA8. Береговая сверка и поворот относительно CSPICE принимаются по
 раздельным численным допускам.
+
+
+## Пилот обзорных орбит SBDB
+
+Используйте Python 3.12 с `ijson==3.3.0` из [зависимостей backend](../backend/requirements.txt).
+Команды выполняются из корня проекта в Bash. SQLite и отчёт сохраняются
+во временном каталоге. База пилота содержит только полученную выборку.
+Запуск существующего API не меняется.
+
+```bash
+stage="$(mktemp -d /tmp/astroverse-orbit-pilot.XXXXXXXX)"
+download_orbit_sample() {
+  curl --fail --silent --show-error --compressed --max-time 300 --max-filesize 536870912 \
+    --get 'https://ssd-api.jpl.nasa.gov/sbdb_query.api' \
+    --data-urlencode 'fields=spkid,pdes,orbit_id,epoch,equinox,a,e,i,om,w,ma,n' \
+    --data-urlencode 'sb-kind=a' --data-urlencode 'sb-class=MBA' \
+    --data-urlencode 'full-prec=1' --data-urlencode 'sort=spkid' \
+    --data-urlencode "limit=$1" --output "${2:-$stage/$1.json}"
+}
+download_orbit_sample 12
+python3 -m data.orbit_catalog "$stage/12.json" "$stage/orbits.sqlite"
+python3 -m tests.verify_kepler_pilot "$stage/orbits.sqlite" --report "$stage/report.json"
+python3 -m unittest tests.test_kepler tests.test_orbit_catalog tests.test_kepler_pilot
+```
+
+Horizons может обновлять номера решений между запросами. Сверка останавливается
+при несовпадении номера с SBDB. Для повтора с новой ревизией используйте новый
+каталог. Проверка обращается к Horizons последовательно, по одному запросу на
+тело, максимум 24 тела. Для отчёта нужен свободный путь.
+
+Чтобы записать только SQLite без промежуточного JSON, передайте ответ
+по стандартному вводу. В примере база создаётся в отдельном файле,
+а незавершённый JSON не проходит проверку перед публикацией.
+
+```bash
+set -o pipefail
+download_orbit_sample 2000000 - | python3 -m data.orbit_catalog - "$stage/belt.sqlite"
+```
+
+Для сверки `full_sample_epoch_summary` из [отчёта](../docs/reports/orbit_catalog_scale.json)
+считайте возраст от самой поздней эпохи элементов в этой выборке. При обновлении
+SBDB проверьте SHA-256 ответа, состав выборки и эпохи могут измениться.
+
+```bash
+sqlite3 -readonly -header "$stage/belt.sqlite" <<'SQL'
+WITH latest AS (SELECT max(epoch) AS jd FROM orbits WHERE status = 'modeled')
+SELECT min(epoch) AS min_jd_tdb, max(epoch) AS max_jd_tdb,
+       count(DISTINCT epoch) AS distinct_epochs,
+       sum(epoch = jd) AS at_latest, sum(epoch < jd) AS earlier,
+       sum(epoch < jd - 365) AS older_than_365_days,
+       sum(epoch < jd - 1826) AS older_than_1826_days
+FROM orbits CROSS JOIN latest WHERE status = 'modeled';
+SQL
+```
+
+Замер объёма и памяти выполняйте в той же оболочке. Каждый процесс создаёт
+временную SQLite и удаляет её при выходе. Исходные ответы остаются в `$stage`.
+
+```bash
+for limit in 100000 1000000 2000000; do
+  download_orbit_sample "$limit" || break
+  python3 -m tests.benchmark_orbit_catalog "$stage/$limit.json" > "$stage/$limit-result.json" || break
+done
+```
+
+Импорт принимает один ответ до 512 МиБ и двух миллионов строк. Предел запроса
+может превышать число совпадений. Проверяйте `returned` и `matching_count`.
+При повторной публикации все писатели должны использовать `publication_lock`.
+Базы с WAL или файлами журнала заменять нельзя.
+[Измерения](../docs/TEST_COVERAGE.md#пилот-обзорных-орбит)
